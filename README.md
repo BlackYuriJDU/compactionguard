@@ -94,3 +94,9 @@ python3 -m compactionguard.demo
 ```
 
 MIT licensed. Issues and anonymized transcript fixtures welcome.
+
+## Related
+
+- [shardeval](https://github.com/aniketatgithub/shardeval) — measure how much accuracy your evals lose when tasks arrive shard-by-shard
+- [camelguard](https://github.com/aniketatgithub/camelguard) — plan-then-execute runtime so untrusted tool output cannot steer agent control flow
+- [oncall-skills](https://github.com/aniketatgithub/oncall-skills) — change-safety checks for production changes, as agent skills + CI gate
