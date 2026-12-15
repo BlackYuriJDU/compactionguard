@@ -9,4 +9,4 @@ Local-only by design: transcripts never leave the machine. No network calls,
 no API key required for the deterministic core.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

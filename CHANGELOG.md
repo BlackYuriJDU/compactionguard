@@ -3,6 +3,19 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.4.0] - 2026-12-15
+
+### Added
+- OpenCode session-store parser: `audit`/`preserve` accept
+  `~/.local/share/opencode/opencode.db` directly (SQLite, opened
+  read-only, never created). Both observed layouts: 1.x
+  `message`/`part` (compaction part + `summary=true` assistant
+  message) and 2.x `session_message` (`type=compaction` rows).
+  Most recent session by default, `--session <id>` to pick one;
+  synthetic/ignored parts and host rows are excluded from constraint
+  extraction. Unknown SQLite schemas raise instead of guessing.
+- 4 more tests (38 total) with synthetic v1/v2 store fixtures.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

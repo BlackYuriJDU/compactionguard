@@ -31,8 +31,10 @@ compactionguard is a prevention loop, not just an auditor:
 Host-agnostic: parses Claude Code session JSONL (including
 `compact_boundary` records), Codex CLI rollout JSONL
 (`~/.codex/sessions/.../rollout-*.jsonl`, including `compacted`
-summary records), generic `{"role", "content"}` JSONL, and plain-text
-transcripts. Deterministic core, stdlib only, no API key.
+summary records), the OpenCode session store
+(`~/.local/share/opencode/opencode.db`, SQLite opened read-only;
+1.x `message`/`part` and 2.x `session_message` layouts), generic
+`{"role", "content"}` JSONL, and plain-text transcripts. Deterministic core, stdlib only, no API key.
 
 **Local-only by design.** Transcripts can contain secrets. compactionguard
 makes no network calls and uploads nothing; the store is a plain JSONL file
@@ -57,6 +59,7 @@ That demo transcript is synthetic. Audit a real session:
 ```bash
 compactionguard audit ~/.claude/projects/<project>/<session>.jsonl
 compactionguard audit ~/.codex/sessions/2026/12/15/rollout-<...>.jsonl
+compactionguard audit ~/.local/share/opencode/opencode.db  # most recent session; --session <id> for a specific one
 compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 80%
 ```
 
@@ -69,6 +72,10 @@ compactionguard hooks   # prints the settings snippet to merge
 This wires `preserve` to PreCompact (stdout becomes compaction-summary
 instructions) and `reinject` to SessionStart(compact). Hosts without hook
 parity can run the same two commands manually around a compaction.
+OpenCode exposes an `experimental.session.compacting` plugin hook where
+`preserve` can run, but no documented post-compaction re-injection
+equivalent, so there `audit --store` + manual `reinject` is the honest
+loop today.
 
 ## How it works
 
@@ -101,7 +108,7 @@ parity can run the same two commands manually around a compaction.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 34 tests, stdlib only
+python3 -m unittest discover -s tests   # 38 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

@@ -34,11 +34,15 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("transcript")
     p_audit.add_argument("--min-retention", type=float, default=None,
                          help="exit 2 if retention is below this fraction")
+    p_audit.add_argument("--session", default=None,
+                         help="OpenCode session id (default: most recent in the .db)")
     p_audit.add_argument("--store", action="store_true",
                          help="save dropped/mutated constraints to the recoverable store")
 
     p_preserve = sub.add_parser("preserve", help="PreCompact hook entry point")
     p_preserve.add_argument("transcript")
+    p_preserve.add_argument("--session", default=None,
+                            help="OpenCode session id (default: most recent)")
 
     sub.add_parser("reinject", help="SessionStart(compact) hook entry point")
     sub.add_parser("store", help="list constraints in the recoverable store")
@@ -71,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{c.kind}] {c.text}")
         return 0
     if args.command == "preserve":
-        transcript = load_transcript(args.transcript)
+        transcript = load_transcript(args.transcript, session_id=args.session)
         sys.stdout.write(precompact(transcript, store, source=args.transcript))
         return 0
     if args.command == "anonymize":
@@ -87,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
               "review before sharing", file=sys.stderr)
         return 0
     if args.command == "audit":
-        transcript = load_transcript(args.transcript)
+        transcript = load_transcript(args.transcript, session_id=args.session)
         report = audit_transcript(transcript)
         print(f"format: {transcript.source_format}")
         print(report.render())

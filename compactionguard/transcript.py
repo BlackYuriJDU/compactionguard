@@ -11,8 +11,13 @@ Supported inputs:
   replacement_history is deliberately not re-read (it repeats the
   summary and retained user turns, which would double-count
   constraints and fake retention).
-- Generic JSONL: one {"role": ..., "content": ...} object per line
-  (opencode exports and hand-rolled logs fit this shape).
+- OpenCode session store (~/.local/share/opencode/opencode.db, SQLite,
+  opened read-only): 1.x message/part tables (a user message carrying a
+  `compaction` part, followed by an assistant message with summary=true)
+  and 2.x session_message rows (type=compaction). The database holds
+  every session; the most recently updated one is read unless a session
+  id is given. Synthetic/ignored parts are host text, never constraints.
+- Generic JSONL: one {"role": ..., "content": ...} object per line.
 - Plain text with `user:` / `assistant:` turn markers.
 
 Parsers are versioned by fixture tests; host formats are observed behaviour,
@@ -22,7 +27,9 @@ not documented contracts, so unknown record shapes are skipped, never fatal.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sqlite3
 from dataclasses import dataclass, field
 
 
@@ -185,6 +192,112 @@ def parse_codex_rollout(lines: list[str]) -> Transcript:
     return Transcript(segments=segments, source_format="codex-rollout")
 
 
+def _json_or_empty(raw) -> dict:
+    try:
+        value = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _opencode_text_parts(parts) -> str:
+    texts = []
+    for part in parts or []:
+        if not isinstance(part, dict):
+            continue
+        if part.get("type") == "text" and not part.get("synthetic") \
+                and not part.get("ignored"):
+            texts.append(part.get("text", ""))
+    return "\n".join(t for t in texts if t)
+
+
+def _finish_summary(segments: list[Segment], summary: str) -> None:
+    if summary.strip():
+        segments[-1].summary = summary.strip()
+        segments[-1].trigger = "opencode-compaction"
+        segments.append(Segment())
+
+
+def _parse_opencode_v1(conn, session_id: str) -> Transcript:
+    rows = conn.execute(
+        "SELECT m.id, m.data FROM message m WHERE m.session_id = ? "
+        "ORDER BY m.time_created, m.id", (session_id,)).fetchall()
+    segments: list[Segment] = [Segment()]
+    for message_id, raw in rows:
+        message = _json_or_empty(raw)
+        parts = [_json_or_empty(r[0]) for r in conn.execute(
+            "SELECT data FROM part WHERE message_id = ? ORDER BY id", (message_id,))]
+        if any(part.get("type") == "compaction" for part in parts):
+            continue  # boundary marker; the summary message follows
+        text = _opencode_text_parts(parts)
+        if message.get("summary"):
+            _finish_summary(segments, text)
+            continue
+        role = message.get("role")
+        if role in ("user", "assistant") and text:
+            segments[-1].messages.append({"role": role, "content": text})
+    return Transcript(segments=segments, source_format="opencode")
+
+
+def _parse_opencode_v2(conn, session_id: str) -> Transcript:
+    rows = conn.execute(
+        "SELECT type, data FROM session_message WHERE session_id = ? "
+        "ORDER BY seq, time_created, id", (session_id,)).fetchall()
+    segments: list[Segment] = [Segment()]
+    for kind, raw in rows:
+        data = _json_or_empty(raw)
+        if kind == "compaction":
+            summary = data.get("summary") or data.get("text") or \
+                _opencode_text_parts(data.get("content"))
+            _finish_summary(segments, summary if isinstance(summary, str) else "")
+            continue
+        if kind == "user":
+            text = data.get("text") or _opencode_text_parts(data.get("content"))
+        elif kind == "assistant":
+            text = _opencode_text_parts(data.get("content")) or data.get("text", "")
+        else:
+            continue  # synthetic/system/shell/... is the host talking to itself
+        if isinstance(text, str) and text:
+            segments[-1].messages.append({"role": kind, "content": text})
+    return Transcript(segments=segments, source_format="opencode")
+
+
+def parse_opencode_db(path: str, session_id: str | None = None) -> Transcript:
+    """Read one session from an OpenCode SQLite store, read-only.
+
+    The schema is an internal, unstable format (observed, not a
+    contract): unknown tables/rows are skipped, and a store with
+    neither layout raises ValueError instead of guessing.
+    """
+    uri = "file:" + os.path.abspath(path) + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        tables = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if "session_message" in tables:
+            sid = session_id or _latest_session(conn, "session_message")
+            if sid and conn.execute(
+                    "SELECT 1 FROM session_message WHERE session_id = ? LIMIT 1",
+                    (sid,)).fetchone():
+                return _parse_opencode_v2(conn, sid)
+        if {"message", "part"} <= tables:
+            sid = session_id or _latest_session(conn, "message")
+            if sid:
+                return _parse_opencode_v1(conn, sid)
+        raise ValueError(
+            f"{path} has no OpenCode session tables "
+            "(expected session_message or message/part)")
+    finally:
+        conn.close()
+
+
+def _latest_session(conn, table: str) -> str | None:
+    row = conn.execute(
+        f"SELECT session_id FROM {table} "  # table name is a fixed literal
+        "ORDER BY time_created DESC LIMIT 1").fetchone()
+    return row[0] if row else None
+
+
 def parse_generic_jsonl(lines: list[str]) -> Transcript:
     segments: list[Segment] = []
     seg = Segment()
@@ -255,6 +368,10 @@ def parse_transcript(text: str) -> Transcript:
     return parse_plain_text(text)
 
 
-def load_transcript(path: str) -> Transcript:
+def load_transcript(path: str, session_id: str | None = None) -> Transcript:
+    with open(path, "rb") as f:
+        magic = f.read(16)
+    if magic.startswith(b"SQLite format 3"):
+        return parse_opencode_db(path, session_id=session_id)
     with open(path, encoding="utf-8", errors="replace") as f:
         return parse_transcript(f.read())
