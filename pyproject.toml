@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "compactionguard"
+version = "0.1.0"
+description = "Never lose a constraint to context compaction: PreCompact preserve-instructions, recoverable store, post-compaction re-injection, and a retention audit for coding-agent transcripts"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Aniket Kumar Tikariha" }]
+keywords = ["claude-code", "codex", "context-compaction", "coding-agent", "hooks"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+]
+
+[project.scripts]
+compactionguard = "compactionguard.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/aniketatgithub/compactionguard"
+
+[tool.setuptools]
+packages = ["compactionguard"]
