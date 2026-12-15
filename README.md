@@ -112,3 +112,4 @@ MIT licensed. Issues and anonymized transcript fixtures welcome.
 - [shardeval](https://github.com/aniketatgithub/shardeval) — measure how much accuracy your evals lose when tasks arrive shard-by-shard
 - [camelguard](https://github.com/aniketatgithub/camelguard) — plan-then-execute runtime so untrusted tool output cannot steer agent control flow
 - [oncall-skills](https://github.com/aniketatgithub/oncall-skills) — change-safety checks for production changes, as agent skills + CI gate
+- [conformal-gate](https://github.com/aniketatgithub/conformal-gate) — split-conformal emit/abstain gate for LLM judges, with a stated marginal error bound
