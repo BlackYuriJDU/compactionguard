@@ -5,8 +5,14 @@ Supported inputs:
   including `compact_boundary` system records and the summary record that
   follows. Compaction does not rewrite the file, so pre-compaction messages
   remain available for audit and recovery.
+- Codex CLI rollout JSONL (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl):
+  session_meta / response_item / event_msg / compacted records. The
+  `compacted` record's payload.message is the summary; its
+  replacement_history is deliberately not re-read (it repeats the
+  summary and retained user turns, which would double-count
+  constraints and fake retention).
 - Generic JSONL: one {"role": ..., "content": ...} object per line
-  (Codex/opencode exports and hand-rolled logs fit this shape).
+  (opencode exports and hand-rolled logs fit this shape).
 - Plain text with `user:` / `assistant:` turn markers.
 
 Parsers are versioned by fixture tests; host formats are observed behaviour,
@@ -95,6 +101,90 @@ def parse_claude_code(lines: list[str]) -> Transcript:
     return Transcript(segments=segments, source_format="claude-code")
 
 
+# Codex injects host context as user-role messages. Those are not user
+# constraints, and extracting from them would invent rules the user never
+# gave, so known injected prefixes are dropped. Unknown shapes are kept:
+# a missed filter costs a false constraint, a wrong filter loses a real one.
+_CODEX_INJECTED_PREFIXES = (
+    "<environment_context>",
+    "<permissions instructions>",
+    "<collaboration_mode>",
+    "<user_instructions>",
+    "# AGENTS.md instructions",
+    "## AGENTS.md instructions",
+)
+
+
+def _codex_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") in (
+                    "input_text", "output_text", "text"):
+                parts.append(block.get("text", ""))
+        return "\n".join(p for p in parts if p)
+    return ""
+
+
+def _is_codex_record(rec) -> bool:
+    return isinstance(rec, dict) and rec.get("type") in (
+        "session_meta", "response_item", "event_msg", "compacted",
+        "turn_context") and isinstance(rec.get("payload"), dict)
+
+
+def parse_codex_rollout(lines: list[str]) -> Transcript:
+    records = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if _is_codex_record(rec):
+            records.append(rec)
+    # response_item messages are the canonical history; event_msg
+    # user_message/agent_message duplicate them. Use event_msg only
+    # when a rollout carries no response_item messages at all, so a
+    # constraint is never counted twice.
+    has_response_messages = any(
+        rec["type"] == "response_item"
+        and rec["payload"].get("type") == "message"
+        and rec["payload"].get("role") in ("user", "assistant")
+        for rec in records)
+    segments: list[Segment] = [Segment()]
+    for rec in records:
+        payload = rec["payload"]
+        if rec["type"] == "compacted":
+            summary = payload.get("message")
+            if isinstance(summary, str) and summary.strip():
+                segments[-1].summary = summary.strip()
+                segments[-1].trigger = "compacted"
+                segments.append(Segment())
+            continue
+        role = text = None
+        if has_response_messages:
+            if rec["type"] == "response_item" \
+                    and payload.get("type") == "message":
+                role = payload.get("role")
+                text = _codex_text(payload.get("content"))
+        elif rec["type"] == "event_msg":
+            if payload.get("type") == "user_message":
+                role, text = "user", payload.get("message", "")
+            elif payload.get("type") == "agent_message":
+                role, text = "assistant", payload.get("message", "")
+        if role not in ("user", "assistant") or not text:
+            continue
+        if role == "user" and text.lstrip().startswith(
+                _CODEX_INJECTED_PREFIXES):
+            continue
+        segments[-1].messages.append({"role": role, "content": text})
+    return Transcript(segments=segments, source_format="codex-rollout")
+
+
 def parse_generic_jsonl(lines: list[str]) -> Transcript:
     segments: list[Segment] = []
     seg = Segment()
@@ -151,6 +241,14 @@ def parse_transcript(text: str) -> Transcript:
     lines = text.splitlines()
     jsonl = [ln for ln in lines if ln.strip().startswith("{")]
     if jsonl and len(jsonl) >= max(1, len([ln for ln in lines if ln.strip()]) // 2):
+        # Codex first: its payloads also contain "message", which would
+        # otherwise route a rollout to the Claude Code parser.
+        for ln in jsonl[:50]:
+            try:
+                if _is_codex_record(json.loads(ln)):
+                    return parse_codex_rollout(lines)
+            except json.JSONDecodeError:
+                continue
         if any('"compact_boundary"' in ln or '"message"' in ln for ln in jsonl[:50]):
             return parse_claude_code(lines)
         return parse_generic_jsonl(lines)

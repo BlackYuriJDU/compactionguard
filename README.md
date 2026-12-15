@@ -29,8 +29,10 @@ compactionguard is a prevention loop, not just an auditor:
    score, so you can see the scary number for your own sessions.
 
 Host-agnostic: parses Claude Code session JSONL (including
-`compact_boundary` records), generic `{"role", "content"}` JSONL, and
-plain-text transcripts. Deterministic core, stdlib only, no API key.
+`compact_boundary` records), Codex CLI rollout JSONL
+(`~/.codex/sessions/.../rollout-*.jsonl`, including `compacted`
+summary records), generic `{"role", "content"}` JSONL, and plain-text
+transcripts. Deterministic core, stdlib only, no API key.
 
 **Local-only by design.** Transcripts can contain secrets. compactionguard
 makes no network calls and uploads nothing; the store is a plain JSONL file
@@ -54,6 +56,7 @@ That demo transcript is synthetic. Audit a real session:
 
 ```bash
 compactionguard audit ~/.claude/projects/<project>/<session>.jsonl
+compactionguard audit ~/.codex/sessions/2026/12/15/rollout-<...>.jsonl
 compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 80%
 ```
 
@@ -89,12 +92,16 @@ parity can run the same two commands manually around a compaction.
 - Overlap matching can misjudge a faithful paraphrase as mutated. The
   report shows overlap per constraint so you can judge.
 - Host transcript formats are observed behaviour, not contracts; parsers
-  are fixture-tested and skip unknown records instead of failing.
+  are fixture-tested and skip unknown records instead of failing. The
+  Codex parser reads `response_item` history (falling back to
+  `event_msg` only when no response items exist, so nothing is counted
+  twice), drops host-injected user-role context blocks, and does not
+  re-read `replacement_history`, which repeats the summary.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 21 tests, stdlib only
+python3 -m unittest discover -s tests   # 28 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

@@ -3,6 +3,20 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.2.0] - 2026-12-15
+
+### Added
+- Codex CLI rollout parser (`~/.codex/sessions/.../rollout-*.jsonl`):
+  `response_item` message history with `event_msg` fallback only when
+  no response items exist (never double-counted), `compacted` records
+  as compaction boundaries, host-injected user-role context blocks
+  (environment context, AGENTS.md instructions, permissions) excluded
+  from constraint extraction, and `replacement_history` deliberately
+  not re-read since it repeats the summary. `audit` and `preserve`
+  work on rollout files unchanged.
+- 7 more tests (28 total) with a fixture rollout covering detection,
+  deduplication, injected-context filtering, and audit counting.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
