@@ -7,8 +7,11 @@
 Your coding agent compacts its context and silently drops the rules you
 gave it: "never deploy on Fridays", "only use staging", "we decided
 Postgres, not MySQL". Published measurements put constraint retention after
-compaction as low as 17% (COMPINT), with policy violations rising from 0%
-to 30% (ConstraintRot). Those are the papers' numbers, not ours; what this
+compaction as low as 17%
+([COMPINT](https://arxiv.org/abs/2608.11242)), with policy violations
+rising from 0% to 30%
+([ConstraintRot](https://arxiv.org/abs/2606.22528)). Those are the
+papers' numbers, not ours; what this
 tool does is make the loss visible in *your* sessions and stop it happening.
 
 compactionguard is a prevention loop, not just an auditor:
