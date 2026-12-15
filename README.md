@@ -34,8 +34,8 @@ you own (`~/.compactionguard/store.jsonl`).
 ## 60-second demo
 
 ```bash
-pipx install compactionguard   # or: pip install compactionguard
-compactionguard demo           # simulated transcript, labelled as such
+git clone https://github.com/aniketatgithub/compactionguard && cd compactionguard
+python -m compactionguard demo   # simulated transcript, labelled as such; PyPI pending
 ```
 
 ```
