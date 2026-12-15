@@ -3,6 +3,18 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.3.0] - 2026-12-15
+
+### Added
+- `anonymize` command for shareable transcript fixtures: emails, URLs,
+  filesystem paths, and long hex/base64/credential tokens replaced by
+  deterministic placeholders (same value, same placeholder), preserving
+  roles, compaction boundaries, and constraint wording. Output parses
+  back with the same source format and compaction count. Local-only;
+  best-effort scrub, review before sharing.
+- 6 more tests (34 total): redaction coverage, determinism, round-trip
+  parse for Claude Code and generic JSONL, constraint survival.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

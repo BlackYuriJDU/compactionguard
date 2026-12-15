@@ -5,6 +5,7 @@
   compactionguard reinject                # SessionStart hook: emit recovery
   compactionguard store                   # list the recoverable store
   compactionguard hooks                   # print Claude Code hook config
+  compactionguard anonymize <transcript>  # shareable redacted fixture
   compactionguard demo                    # simulated 60-second demo
 
 Exit codes: 0 ok, 2 retention below --min-retention (CI/hook gate), 1 error.
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .anonymize import anonymize_text
 from .audit import audit_transcript
 from .hooks import hook_config_json, precompact, session_start
 from .store import DEFAULT_STORE, Store
@@ -43,6 +45,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("hooks", help="print Claude Code hook settings snippet")
     sub.add_parser("demo", help="run the simulated demo")
 
+    p_anon = sub.add_parser(
+        "anonymize", help="redact paths/emails/URLs/tokens for sharing")
+    p_anon.add_argument("transcript")
+    p_anon.add_argument("-o", "--output", default=None,
+                        help="write here instead of stdout")
+
     args = parser.parse_args(argv)
     store = Store(args.store_path)
 
@@ -65,6 +73,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "preserve":
         transcript = load_transcript(args.transcript)
         sys.stdout.write(precompact(transcript, store, source=args.transcript))
+        return 0
+    if args.command == "anonymize":
+        with open(args.transcript, encoding="utf-8", errors="replace") as f:
+            redacted, counts = anonymize_text(f.read())
+        if args.output:
+            with open(args.output, "w", encoding="utf-8") as f:
+                f.write(redacted)
+        else:
+            sys.stdout.write(redacted)
+        summary = ", ".join(f"{n} {kind}(s)" for kind, n in sorted(counts.items()))
+        print(f"redacted: {summary or 'nothing matched'}; "
+              "review before sharing", file=sys.stderr)
         return 0
     if args.command == "audit":
         transcript = load_transcript(args.transcript)

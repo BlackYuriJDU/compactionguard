@@ -101,9 +101,21 @@ parity can run the same two commands manually around a compaction.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 28 tests, stdlib only
+python3 -m unittest discover -s tests   # 34 tests, stdlib only
 python3 -m compactionguard.demo
 ```
+
+Share a transcript fixture without leaking it:
+
+```bash
+compactionguard anonymize <transcript> -o fixture.jsonl
+```
+
+Emails, URLs, filesystem paths, and long hex/base64/credential tokens
+become stable placeholders (`<path-1>`, `<email-1>`, ...); roles,
+compaction boundaries, and constraint wording survive, so the fixture
+parses back with the same format and compaction count. Best-effort
+regex scrub, local-only — review the output before posting.
 
 MIT licensed. Issues and anonymized transcript fixtures welcome.
 
