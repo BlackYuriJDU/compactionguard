@@ -3,6 +3,14 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.14.0] - 2026-12-16
+
+### Added
+- Top-level `--version` flag prints `compactionguard <version>` and
+  exits 0 without a subcommand, transcript, or store. Contributed in
+  #19 (Mugunth007), closing #18.
+- 1 more test (76 total): exact version output and exit code.
+
 ## [0.13.0] - 2026-12-16
 
 ### Added
