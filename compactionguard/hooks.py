@@ -47,16 +47,17 @@ def preserve_instructions(constraints: list[Constraint],
     return "".join(lines)
 
 
-def precompact(transcript: Transcript, store: Store, source: str = "") -> str:
+def precompact(transcript: Transcript, store: Store, source: str = "",
+               *, limit_chars: int = PRESERVE_CAP) -> str:
     """Snapshot every constraint to the store, then emit preserve text."""
     constraints = extract_constraints(transcript.all_messages)
     store.add(constraints, source=source)
-    return preserve_instructions(constraints)
+    return preserve_instructions(constraints, limit_chars=limit_chars)
 
 
-def session_start(store: Store) -> str:
+def session_start(store: Store, *, limit_chars: int = PRESERVE_CAP) -> str:
     """Re-injection block for a post-compaction session start."""
-    return reinjection_block(store.load())
+    return reinjection_block(store.load(), limit_chars=limit_chars)
 
 
 def claude_code_hook_config(transcript_glob_hint: str = "$CLAUDE_TRANSCRIPT") -> dict:
