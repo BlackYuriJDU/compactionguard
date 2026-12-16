@@ -3,6 +3,18 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.15.0] - 2026-12-16
+
+### Added
+- `demo --json` prints one JSON object with an explicit
+  `simulated: true` label, the demo audit numbers (compactions,
+  totals, retention, dropped constraints), and the PreCompact /
+  SessionStart hook emits, so a script can verify the simulated
+  result without scraping the text transcript. Default text output
+  is unchanged. Closes #21.
+- 2 more tests (78 total): JSON parses with the simulated label and
+  headline numbers; default output is not JSON.
+
 ## [0.14.0] - 2026-12-16
 
 ### Added

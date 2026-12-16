@@ -264,6 +264,31 @@ class TestCli(unittest.TestCase):
         from compactionguard.demo import main as demo_main
         self.assertEqual(demo_main(), 0)
 
+    def test_demo_json(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cli_main(["demo", "--json"]), 0)
+        payload = json.loads(out.getvalue())
+        self.assertIs(payload["simulated"], True)
+        audit = payload["audit"]
+        self.assertEqual(audit["compactions"], 1)
+        self.assertEqual(audit["totals"], {"total": 5, "retained": 0,
+                                           "mutated": 1, "dropped": 4})
+        self.assertEqual(audit["retention"], 0.0)
+        self.assertIn("Never deploy on Fridays.",
+                      payload["precompact_emit"])
+        self.assertIn("Never deploy on Fridays.",
+                      payload["session_start_reinjection"])
+
+    def test_demo_default_output_is_not_json(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cli_main(["demo"]), 0)
+        self.assertTrue(out.getvalue().startswith(
+            "compactionguard demo (simulated transcript"))
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(out.getvalue())
+
     def test_version_flag(self):
         from compactionguard import __version__
         out = io.StringIO()

@@ -9,7 +9,7 @@
   compactionguard store prune --older-than 90d [--dry-run]
   compactionguard hooks                   # print Claude Code hook config
   compactionguard anonymize <transcript>  # shareable redacted fixture
-  compactionguard demo                    # simulated 60-second demo
+  compactionguard demo [--json]           # simulated 60-second demo
 
 Exit codes: 0 ok (retention at/above --min-retention when given),
 2 retention below --min-retention (CI/hook gate), 1 input error.
@@ -294,7 +294,11 @@ def main(argv: list[str] | None = None) -> int:
     p_prune.add_argument("--dry-run", action="store_true",
                          help="print the counts and change nothing")
     sub.add_parser("hooks", help="print Claude Code hook settings snippet")
-    sub.add_parser("demo", help="run the simulated demo")
+    p_demo = sub.add_parser("demo", help="run the simulated demo")
+    p_demo.add_argument("--json", action="store_true",
+                        help="print one JSON object (simulated: true, "
+                             "audit numbers, hook emits) instead of "
+                             "the text transcript")
 
     p_anon = sub.add_parser(
         "anonymize", help="redact paths/emails/URLs/tokens for sharing")
@@ -307,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "demo":
         from .demo import main as demo_main
-        return demo_main()
+        return demo_main(json_output=args.json)
     if args.command == "hooks":
         print(hook_config_json())
         return 0

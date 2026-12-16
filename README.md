@@ -45,6 +45,7 @@ you own (`~/.compactionguard/store.jsonl`).
 ```bash
 git clone https://github.com/aniketatgithub/compactionguard && cd compactionguard
 python -m compactionguard demo   # simulated transcript, labelled as such; PyPI pending
+python -m compactionguard demo --json   # same demo as one JSON object (simulated: true)
 ```
 
 ```
@@ -151,7 +152,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 76 tests, stdlib only
+python3 -m unittest discover -s tests   # 78 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 
