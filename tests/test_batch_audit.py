@@ -63,11 +63,12 @@ class TestBatchAudit(unittest.TestCase):
         self.assertEqual([os.path.basename(f["path"]) for f in payload["files"]],
                          ["clean.jsonl", "lossy.jsonl"])
         self.assertEqual(payload["totals"],
-                         {"files": 2, "audited": 2, "errors": 0,
+                         {"files": 2, "audited": 2, "excluded": 0, "errors": 0,
                           "compactions": 2, "total": 4, "retained": 3,
                           "mutated": 0, "dropped": 1})
         self.assertEqual(payload["retention"], 0.75)
         self.assertIsNone(payload["passed"])
+        self.assertEqual(payload["excluded"], [])
         by_name = {os.path.basename(f["path"]): f for f in payload["files"]}
         self.assertEqual(by_name["clean.jsonl"]["retention"], 1.0)
         self.assertEqual(by_name["lossy.jsonl"]["retention"], 0.5)
@@ -107,6 +108,53 @@ class TestBatchAudit(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn(empty, err)
         self.assertEqual(json.loads(out)["totals"]["audited"], 0)
+
+    def test_excluded_lossy_file_passes_gate_and_is_listed(self):
+        rc, out, _ = self.run_cli(self.dir, "--json", "--min-retention", "0.9",
+                                  "--exclude", "*/nested/*")
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["passed"])
+        self.assertEqual(payload["excluded"], [self.lossy])
+        self.assertEqual(payload["totals"]["excluded"], 1)
+        self.assertEqual(payload["totals"]["audited"], 1)
+        self.assertEqual(payload["totals"]["files"], 2)
+        self.assertEqual([f["path"] for f in payload["files"]], [self.clean])
+
+    def test_exclude_is_repeatable(self):
+        rc, out, _ = self.run_cli(self.dir, "--json",
+                                  "--exclude", "*/nested/*",
+                                  "--exclude", "*/clean.jsonl")
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertEqual(sorted(payload["excluded"]),
+                         sorted([self.clean, self.lossy]))
+        self.assertEqual(payload["totals"]["audited"], 0)
+        self.assertEqual(payload["totals"]["excluded"], 2)
+
+    def test_explicitly_named_path_is_never_excluded(self):
+        # Same glob, but the lossy file is named explicitly alongside the dir:
+        # the discovered copy is excluded, the explicit one is audited and gates.
+        rc, out, err = self.run_cli(self.dir, self.lossy, "--json",
+                                    "--min-retention", "0.9",
+                                    "--exclude", "*/nested/*")
+        self.assertEqual(rc, 2)
+        payload = json.loads(out)
+        self.assertEqual(payload["excluded"], [self.lossy])
+        self.assertIn(self.lossy, [f["path"] for f in payload["files"]])
+        self.assertIn("lossy.jsonl", err)
+        # Single explicit file with a matching glob: audited normally.
+        rc, out, _ = self.run_cli(self.lossy, "--json",
+                                  "--exclude", "*/nested/*")
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["retention"], 0.5)
+
+    def test_excluded_listed_in_human_output(self):
+        rc, out, _ = self.run_cli(self.dir, "--exclude", "*/nested/*")
+        self.assertEqual(rc, 0)
+        self.assertIn("excluded by --exclude", out)
+        self.assertIn("files audited: 1/2", out)
+        self.assertIn("excluded: 1", out)
 
     def test_multiple_paths_human_output(self):
         rc, out, _ = self.run_cli(self.clean, self.lossy)

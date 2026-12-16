@@ -3,6 +3,17 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.7.0] - 2026-12-15
+
+### Added
+- Batch audit `--exclude <glob>` (repeatable): directory-discovered files
+  matching a glob are skipped for gating but never silently dropped —
+  listed under `excluded` in `--json`, named in the human report, counted
+  in `totals.excluded`. Explicitly named paths are never excluded.
+- 4 more tests (54 total): excluded lossy fixture passes the gate with the
+  count/list correct, repeatable globs, explicit path still audited (batch
+  and single), human-output listing.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added

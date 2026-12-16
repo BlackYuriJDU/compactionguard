@@ -63,6 +63,7 @@ compactionguard audit ~/.local/share/opencode/opencode.db  # most recent session
 compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 80%
 compactionguard audit <transcript> --json --min-retention 0.8   # CI/scripting
 compactionguard audit ~/.claude/projects/ --json --min-retention 0.8  # batch
+compactionguard audit ~/.claude/projects/ --exclude '*/archive/*' --min-retention 0.8
 ```
 
 `--json` prints one JSON object instead of the human report: per-compaction
@@ -79,8 +80,13 @@ per-file shape as single-file mode, or an `error` entry), aggregate
 *any* file is below `--min-retention`, even when the aggregate passes.
 Exit `1` if any path cannot be read — it is named on stderr and the rest
 are still reported; an empty directory is an error, not a pass. Input
-error (`1`) dominates the retention gate (`2`). Single-file behaviour is
-unchanged.
+error (`1`) dominates the retention gate (`2`). `--exclude <glob>`
+(repeatable) skips directory-discovered files matching the glob — old
+experiments or fixtures that should not gate CI. Excluded files are never
+silently dropped: they are listed under `excluded` in `--json` (and named
+in the human report) and counted in `totals.excluded`. Explicitly named
+paths are never excluded, so naming a file always audits it. Single-file
+behaviour is otherwise unchanged.
 
 ## Prevention loop (Claude Code)
 
@@ -127,7 +133,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 50 tests, stdlib only
+python3 -m unittest discover -s tests   # 54 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

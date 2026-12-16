@@ -1,7 +1,7 @@
 """Command line interface.
 
   compactionguard audit <transcript> [<transcript> ... | <directory>]
-                        [--min-retention 0.8] [--store] [--json]
+                        [--min-retention 0.8] [--exclude <glob>] [--store] [--json]
   compactionguard preserve <transcript>   # PreCompact hook: snapshot + emit
   compactionguard reinject                # SessionStart hook: emit recovery
   compactionguard store                   # list the recoverable store
@@ -17,6 +17,7 @@ Local-only: no network, no uploads, transcripts never leave the machine.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import sys
@@ -31,14 +32,20 @@ from .transcript import load_transcript
 _BATCH_EXTS = {".jsonl", ".json", ".db", ".txt"}
 
 
-def _expand_paths(paths: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
+def _expand_paths(paths: list[str],
+                  exclude: tuple[str, ...] = (),
+                  ) -> tuple[list[str], list[tuple[str, str]], list[str]]:
     """Expand directories (recursive, sorted) to transcript files.
 
-    Returns (files, errors); a missing/unreadable path or an empty
-    directory is an error entry, never silently skipped.
+    Returns (files, errors, excluded); a missing/unreadable path or an
+    empty directory is an error entry, never silently skipped. A
+    directory-discovered file matching any --exclude glob (fnmatch on
+    the path as discovered) goes to `excluded`, never silently dropped.
+    Explicitly named paths are never excluded.
     """
     files: list[str] = []
     errors: list[tuple[str, str]] = []
+    excluded: list[str] = []
     for path in paths:
         if os.path.isdir(path):
             found = []
@@ -48,7 +55,12 @@ def _expand_paths(paths: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
                     if os.path.splitext(name)[1].lower() in _BATCH_EXTS:
                         found.append(os.path.join(root, name))
             if found:
-                files.extend(found)
+                for candidate in found:
+                    if any(fnmatch.fnmatch(candidate, glob)
+                           for glob in exclude):
+                        excluded.append(candidate)
+                    else:
+                        files.append(candidate)
             else:
                 errors.append((path, "no transcripts "
                                       "(.jsonl/.json/.db/.txt) found"))
@@ -56,7 +68,7 @@ def _expand_paths(paths: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
             files.append(path)
         else:
             errors.append((path, "no such file or directory"))
-    return files, errors
+    return files, errors, excluded
 
 
 def _audit_batch(args, store) -> int:
@@ -66,9 +78,11 @@ def _audit_batch(args, store) -> int:
     files still reported); else 2 if any file is below --min-retention;
     else 0. Input error dominates the retention gate.
     """
-    files, errors = _expand_paths(args.transcript)
+    files, errors, excluded = _expand_paths(args.transcript,
+                                            tuple(args.exclude or ()))
     entries: list[dict] = []
-    totals = {"files": len(files) + len(errors), "audited": 0,
+    totals = {"files": len(files) + len(errors) + len(excluded),
+              "audited": 0, "excluded": len(excluded),
               "errors": len(errors), "compactions": 0, "total": 0,
               "retained": 0, "mutated": 0, "dropped": 0}
     below: list[str] = []
@@ -104,6 +118,7 @@ def _audit_batch(args, store) -> int:
     if args.json:
         print(json.dumps({
             "files": entries,
+            "excluded": sorted(excluded),
             "totals": totals,
             "retention": round(retention, 4),
             "min_retention": args.min_retention,
@@ -123,8 +138,10 @@ def _audit_batch(args, store) -> int:
                 print(f"retained: {t['retained']}  mutated: {t['mutated']}  "
                       f"dropped: {t['dropped']}")
                 print(f"retention: {entry['retention']:.0%}")
+        for path in sorted(excluded):
+            print(f"\n== {path}\nexcluded by --exclude")
         print(f"\nfiles audited: {totals['audited']}/{totals['files']}  "
-              f"errors: {totals['errors']}")
+              f"errors: {totals['errors']}  excluded: {totals['excluded']}")
         print(f"constraints: {totals['total']}  "
               f"retained: {totals['retained']}  "
               f"mutated: {totals['mutated']}  dropped: {totals['dropped']}")
@@ -151,6 +168,11 @@ def main(argv: list[str] | None = None) -> int:
                               "recursively for .jsonl/.json/.db/.txt transcripts")
     p_audit.add_argument("--min-retention", type=float, default=None,
                          help="exit 2 if retention is below this fraction")
+    p_audit.add_argument("--exclude", action="append", default=None,
+                         metavar="GLOB",
+                         help="skip directory-discovered files matching this "
+                              "glob (repeatable; explicitly named paths are "
+                              "never excluded; skipped files are listed)")
     p_audit.add_argument("--session", default=None,
                          help="OpenCode session id (default: most recent in the .db)")
     p_audit.add_argument("--store", action="store_true",
