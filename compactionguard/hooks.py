@@ -23,13 +23,18 @@ PRESERVE_CAP = 10_000
 
 def preserve_instructions(constraints: list[Constraint],
                           limit_chars: int = PRESERVE_CAP) -> str:
-    """Instructions telling the compactor exactly what must survive."""
+    """Instructions telling the compactor exactly what must survive.
+
+    Rendered newest-first (reverse extraction order) so the cap drops the
+    oldest constraints, not the most recently stated ones.
+    """
     if not constraints:
         return ""
     header = ("When writing the compaction summary, preserve each of these "
-              "user constraints verbatim; do not paraphrase or drop any:\n")
+              "user constraints verbatim, newest first; do not paraphrase "
+              "or drop any:\n")
     lines, used, shown = [header], len(header), 0
-    for c in constraints:
+    for c in reversed(constraints):
         line = f"- {c.text}\n"
         if used + len(line) > limit_chars:
             break

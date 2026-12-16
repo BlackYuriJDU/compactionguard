@@ -181,6 +181,23 @@ class TestStoreAndHooks(unittest.TestCase):
         self.assertLess(len(out), 1300)
         self.assertIn("further constraints", out)
 
+    def test_preserve_newest_survives_cap(self):
+        cs = [Constraint(f"Always check item {i} before merging anything.", "requirement", i)
+              for i in range(100)]
+        out = preserve_instructions(cs, limit_chars=1000)
+        self.assertIn("item 99", out)
+        self.assertNotIn("item 0 ", out)
+        shown = out.count("- Always check item")
+        self.assertIn(f"({100 - shown} further constraints", out)
+
+    def test_preserve_order_and_empty(self):
+        self.assertEqual(preserve_instructions([]), "")
+        cs = [Constraint("Always run the full test suite.", "requirement", 0),
+              Constraint("Never deploy on Fridays.", "prohibition", 1)]
+        out = preserve_instructions(cs)
+        self.assertLess(out.index("Fridays"), out.index("test suite"))
+        self.assertNotIn("further constraints", out)
+
     def test_hook_config_shape(self):
         cfg = claude_code_hook_config()
         self.assertIn("PreCompact", cfg["hooks"])

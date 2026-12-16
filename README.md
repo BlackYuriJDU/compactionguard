@@ -148,7 +148,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 71 tests, stdlib only
+python3 -m unittest discover -s tests   # 73 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

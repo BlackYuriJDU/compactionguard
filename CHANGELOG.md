@@ -3,6 +3,20 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.12.0] - 2026-12-16
+
+### Changed
+- `preserve_instructions` now renders newest-first (reverse extraction
+  order), matching `reinjection_block`: when a long session's constraints
+  exceed the cap, the oldest are truncated instead of the most recently
+  stated ones the compactor was never told to preserve. The header says
+  "newest first" and the "(N further constraints...)" count stays exact;
+  empty and under-cap behaviour is unchanged apart from order.
+
+### Added
+- 2 more tests (73 total): newest survives a small cap with the exact
+  truncated count, ordering/empty/under-cap behaviour.
+
 ## [0.11.0] - 2026-12-16
 
 ### Changed
