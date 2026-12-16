@@ -17,6 +17,7 @@ Local-only: no network, no uploads, transcripts never leave the machine.
 from __future__ import annotations
 
 import argparse
+import csv
 import fnmatch
 import json
 import os
@@ -115,7 +116,27 @@ def _audit_batch(args, store) -> int:
     entries.sort(key=lambda e: e["path"])
     retention = (totals["retained"] / totals["total"]
                  if totals["total"] else 1.0)
-    if args.json:
+    if args.csv:
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(["path", "format", "compactions", "total",
+                         "retained", "mutated", "dropped", "retention",
+                         "status"])
+        rows = []
+        for entry in entries:
+            if "error" in entry:
+                rows.append([entry["path"], "", "", "", "", "", "", "",
+                             f"error: {entry['error']}"])
+            else:
+                t = entry["totals"]
+                rows.append([entry["path"], entry["format"] or "",
+                             entry["compactions"], t["total"],
+                             t["retained"], t["mutated"], t["dropped"],
+                             entry["retention"], "ok"])
+        for path in excluded:
+            rows.append([path, "", "", "", "", "", "", "", "excluded"])
+        for row in sorted(rows, key=lambda r: r[0]):
+            writer.writerow(row)
+    elif args.json:
         print(json.dumps({
             "files": entries,
             "excluded": sorted(excluded),
@@ -180,6 +201,12 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("--json", action="store_true",
                          help="print one JSON object (per-compaction retention, "
                               "dropped constraints, totals) instead of the human report")
+    p_audit.add_argument("--csv", action="store_true",
+                         help="print one CSV row per file (path, format, "
+                              "compactions, totals, retention, status) for "
+                              "archive trend tracking; excluded/error files "
+                              "appear as status rows. Mutually exclusive "
+                              "with --json")
 
     p_preserve = sub.add_parser("preserve", help="PreCompact hook entry point")
     p_preserve.add_argument("transcript")
@@ -237,7 +264,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: --min-retention must be between 0 and 1, "
                   f"got {args.min_retention}", file=sys.stderr)
             return 1
-        if len(args.transcript) > 1 or os.path.isdir(args.transcript[0]):
+        if args.json and args.csv:
+            print("error: --csv and --json are mutually exclusive",
+                  file=sys.stderr)
+            return 1
+        if len(args.transcript) > 1 or os.path.isdir(args.transcript[0]) \
+                or args.csv:
             return _audit_batch(args, store)
         args.transcript = args.transcript[0]
         try:

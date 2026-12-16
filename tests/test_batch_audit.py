@@ -1,4 +1,5 @@
 import contextlib
+import csv
 import io
 import json
 import os
@@ -155,6 +156,46 @@ class TestBatchAudit(unittest.TestCase):
         self.assertIn("excluded by --exclude", out)
         self.assertIn("files audited: 1/2", out)
         self.assertIn("excluded: 1", out)
+
+    def test_csv_rows_match_json_totals(self):
+        rc, out, _ = self.run_cli(self.dir, "--csv")
+        self.assertEqual(rc, 0)
+        rows = list(csv.DictReader(io.StringIO(out)))
+        self.assertEqual([os.path.basename(r["path"]) for r in rows],
+                         ["clean.jsonl", "lossy.jsonl"])
+        rc, out, _ = self.run_cli(self.dir, "--json")
+        payload = json.loads(out)
+        for row, entry in zip(rows, payload["files"]):
+            self.assertEqual(row["path"], entry["path"])
+            self.assertEqual(row["format"], entry["format"])
+            self.assertEqual(int(row["compactions"]), entry["compactions"])
+            for key in ("total", "retained", "mutated", "dropped"):
+                self.assertEqual(int(row[key]), entry["totals"][key])
+            self.assertEqual(float(row["retention"]), entry["retention"])
+            self.assertEqual(row["status"], "ok")
+
+    def test_csv_excluded_and_error_are_status_rows(self):
+        missing = os.path.join(self.tmp.name, "gone.jsonl")
+        rc, out, _ = self.run_cli(self.dir, missing, "--csv",
+                                  "--exclude", "*/nested/*")
+        self.assertEqual(rc, 1)  # error dominates, rows still printed
+        rows = {r["path"]: r for r in csv.DictReader(io.StringIO(out))}
+        self.assertEqual(rows[self.lossy]["status"], "excluded")
+        self.assertEqual(rows[self.lossy]["retention"], "")
+        self.assertTrue(rows[missing]["status"].startswith("error:"))
+        self.assertEqual(rows[missing]["total"], "")
+        self.assertEqual(rows[self.clean]["status"], "ok")
+
+    def test_csv_with_json_errors_and_gate_unchanged(self):
+        rc, out, err = self.run_cli(self.dir, "--csv", "--json")
+        self.assertEqual(rc, 1)
+        self.assertEqual(out, "")
+        self.assertIn("mutually exclusive", err)
+        rc, out, err = self.run_cli(self.dir, "--csv",
+                                    "--min-retention", "0.6")
+        self.assertEqual(rc, 2)
+        self.assertIn("lossy.jsonl", err)
+        self.assertIn("path,format,compactions", out)
 
     def test_multiple_paths_human_output(self):
         rc, out, _ = self.run_cli(self.clean, self.lossy)

@@ -3,6 +3,18 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.8.0] - 2026-12-16
+
+### Added
+- Batch audit `--csv`: one row per file (`path,format,compactions,total,
+  retained,mutated,dropped,retention,status`, sorted by path) for archive
+  trend tracking. Excluded and unreadable files appear as status rows with
+  empty metrics instead of being dropped. Mutually exclusive with `--json`
+  (exit 1); gate exit codes unchanged (1 error dominates, 2 per-file gate).
+- 3 more tests (57 total): CSV rows match the JSON totals for the same
+  fixture dir, excluded/error status rows, `--csv --json` rejection and
+  unchanged gate exit.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added

@@ -64,6 +64,7 @@ compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 8
 compactionguard audit <transcript> --json --min-retention 0.8   # CI/scripting
 compactionguard audit ~/.claude/projects/ --json --min-retention 0.8  # batch
 compactionguard audit ~/.claude/projects/ --exclude '*/archive/*' --min-retention 0.8
+compactionguard audit ~/.claude/projects/ --csv > retention.csv  # trend tracking
 ```
 
 `--json` prints one JSON object instead of the human report: per-compaction
@@ -86,7 +87,11 @@ experiments or fixtures that should not gate CI. Excluded files are never
 silently dropped: they are listed under `excluded` in `--json` (and named
 in the human report) and counted in `totals.excluded`. Explicitly named
 paths are never excluded, so naming a file always audits it. Single-file
-behaviour is otherwise unchanged.
+behaviour is otherwise unchanged. `--csv` prints one row per file
+(`path,format,compactions,total,retained,mutated,dropped,retention,status`,
+sorted by path) for diffing/plotting an archive over time; excluded and
+unreadable files appear as status rows with empty metrics. It is mutually
+exclusive with `--json`; exit codes are unchanged.
 
 ## Prevention loop (Claude Code)
 
