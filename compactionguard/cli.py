@@ -28,6 +28,7 @@ import re
 import sys
 import time
 
+from . import __version__
 from .anonymize import anonymize_text
 from .audit import audit_transcript
 from .hooks import PRESERVE_CAP, hook_config_json, precompact, session_start
@@ -233,6 +234,8 @@ def _audit_batch(args, store) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="compactionguard", description=__doc__)
+    parser.add_argument("--version", action="version",
+                        version=f"%(prog)s {__version__}")
     parser.add_argument("--store-path", default=DEFAULT_STORE,
                         help="recoverable store path (default ~/.compactionguard/store.jsonl)")
     sub = parser.add_subparsers(dest="command", required=True)

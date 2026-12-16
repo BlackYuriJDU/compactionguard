@@ -264,6 +264,14 @@ class TestCli(unittest.TestCase):
         from compactionguard.demo import main as demo_main
         self.assertEqual(demo_main(), 0)
 
+    def test_version_flag(self):
+        from compactionguard import __version__
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit) as cm:
+            cli_main(["--version"])
+        self.assertEqual(cm.exception.code, 0)
+        self.assertEqual(out.getvalue().strip(), f"compactionguard {__version__}")
+
 
 if __name__ == "__main__":
     unittest.main()
