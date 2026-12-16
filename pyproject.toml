@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "compactionguard"
-version = "0.15.0"
+version = "0.16.0"
 description = "Never lose a constraint to context compaction: PreCompact preserve-instructions, recoverable store, post-compaction re-injection, and a retention audit for coding-agent transcripts"
 readme = "README.md"
 license = { text = "MIT" }

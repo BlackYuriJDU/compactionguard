@@ -5,7 +5,7 @@
                         [--since 7d|YYYY-MM-DD] [--store] [--json|--csv]
   compactionguard preserve <transcript>   # PreCompact hook: snapshot + emit
   compactionguard reinject                # SessionStart hook: emit recovery
-  compactionguard store                   # list the recoverable store
+  compactionguard store [--json]          # list the recoverable store
   compactionguard store prune --older-than 90d [--dry-run]
   compactionguard hooks                   # print Claude Code hook config
   compactionguard anonymize <transcript>  # shareable redacted fixture
@@ -285,6 +285,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     p_store = sub.add_parser(
         "store", help="list constraints in the recoverable store")
+    p_store.add_argument("--json", action="store_true",
+                         help="print one JSON object (count + constraints) "
+                              "instead of text lines")
     store_sub = p_store.add_subparsers(dest="store_command")
     p_prune = store_sub.add_parser(
         "prune", help="remove store records older than <N>d")
@@ -333,6 +336,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "store":
         items = store.load()
+        if args.json:
+            print(json.dumps({
+                "count": len(items),
+                "constraints": [c.to_dict() for c in items],
+            }, indent=2))
+            return 0
         if not items:
             print("store is empty")
         for c in items:

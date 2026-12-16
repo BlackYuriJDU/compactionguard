@@ -96,6 +96,28 @@ class TestStorePrune(unittest.TestCase):
         self.assertIn("removed 0", out)
         self.assertFalse(os.path.exists(self.path))
 
+    def test_store_json_populated_and_empty(self):
+        self.write(self.recent, self.undated)
+        code, out, _ = self.run_cli("store", "--json")
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(
+            [(c["kind"], c["text"]) for c in payload["constraints"]],
+            [("requirement", "recent constraint"),
+             ("requirement", "undated constraint")])
+        code, out, _ = self.run_cli("store")
+        self.assertEqual(code, 0)
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(out)
+        os.unlink(self.path)
+        code, out, _ = self.run_cli("store", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), {"count": 0, "constraints": []})
+        code, out, _ = self.run_cli("store")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), "store is empty")
+
     def test_store_listing_still_works(self):
         self.write(self.recent)
         code, out, _ = self.run_cli("store")

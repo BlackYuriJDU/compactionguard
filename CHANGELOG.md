@@ -3,6 +3,17 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.16.0] - 2026-12-16
+
+### Added
+- `store --json` prints one JSON object (`count` plus the stored
+  constraints with kind/text/turn/role/hash) instead of `[kind] text`
+  lines, so a script can read the recoverable store without scraping.
+  An empty store prints valid JSON (`count: 0`); default text output,
+  including the empty-store message, is unchanged. Closes #22.
+- 1 more test (79 total): populated and empty JSON, default output
+  is not JSON.
+
 ## [0.15.0] - 2026-12-16
 
 ### Added
