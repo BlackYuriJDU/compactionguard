@@ -1,7 +1,9 @@
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 
 from compactionguard.audit import audit_transcript, classify
 from compactionguard.cli import main as cli_main
@@ -218,6 +220,45 @@ class TestCli(unittest.TestCase):
                            "--min-retention", "0.8", "--store"])
             self.assertEqual(rc, 2)
             self.assertTrue(Store(store).load())
+
+    def test_hook_cli_limits_keep_default_and_store(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.jsonl")
+            store = os.path.join(tmp, "store.jsonl")
+            older = "Never deploy on Fridays " + "without approval " * 16 + "again."
+            newer = "Always run the test suite."
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(claude_jsonl([user(older), user(newer)]))
+
+            def run(argv):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(cli_main(["--store-path", store, *argv]), 0)
+                return out.getvalue()
+
+            for argv, notice in [
+                (["preserve", path], "further constraints"),
+                (["reinject"], "more in the"),
+            ]:
+                with self.subTest(command=argv[0]):
+                    default = run(argv)
+                    self.assertIn("Never deploy on Fridays", default)
+                    self.assertEqual(run([*argv, "--limit", "10000"]), default)
+                    limited = run([*argv, "--limit", "300"])
+                    self.assertIn(newer, limited)
+                    self.assertNotIn("Never deploy on Fridays", limited)
+                    self.assertIn(notice, limited)
+            self.assertEqual(len(Store(store).load()), 2)
+
+    def test_hook_cli_rejects_nonpositive_limits(self):
+        for argv in (["preserve", "missing.jsonl"], ["reinject"]):
+            for limit in ("0", "-1"):
+                with self.subTest(command=argv[0], limit=limit):
+                    err = io.StringIO()
+                    with redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                        cli_main([*argv, "--limit", limit])
+                    self.assertEqual(cm.exception.code, 2)
+                    self.assertIn("positive", err.getvalue())
 
     def test_demo_runs(self):
         from compactionguard.demo import main as demo_main
