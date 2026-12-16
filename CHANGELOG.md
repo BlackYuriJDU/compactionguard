@@ -3,6 +3,17 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.13.0] - 2026-12-16
+
+### Added
+- `preserve` and `reinject` accept `--limit CHARS` (positive integer,
+  default 10,000) for hosts with a smaller hook-output budget. The
+  truncation notice is additional to the display budget, and
+  `preserve` still stores every extracted constraint. Contributed in
+  #17 (AndresBarriosProgramacion26), closing #16.
+- 2 more tests (75 total): default output unchanged, smaller limit
+  keeps the newest constraints, non-positive limits rejected.
+
 ## [0.12.0] - 2026-12-16
 
 ### Changed

@@ -109,6 +109,9 @@ compactionguard hooks   # prints the settings snippet to merge
 This wires `preserve` to PreCompact (stdout becomes compaction-summary
 instructions) and `reinject` to SessionStart(compact). Hosts without hook
 parity can run the same two commands manually around a compaction.
+Both hook commands accept `--limit CHARS` to shrink the displayed
+constraint budget below the 10,000-character default (the truncation
+notice is additional; `preserve` still stores every constraint).
 OpenCode exposes an `experimental.session.compacting` plugin hook where
 `preserve` can run, but no documented post-compaction re-injection
 equivalent, so there `audit --store` + manual `reinject` is the honest
@@ -148,7 +151,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 73 tests, stdlib only
+python3 -m unittest discover -s tests   # 75 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 
