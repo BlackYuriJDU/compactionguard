@@ -3,6 +3,20 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.11.0] - 2026-12-16
+
+### Changed
+- `reinjection_block` now renders newest-first (reverse store order), so
+  when the store exceeds the 10k hook cap the oldest constraints are the
+  ones truncated — previously the newest recovered constraints were
+  exactly the ones that never made it back into context. The header says
+  "newest first" and the "...and N more" count stays exact; empty and
+  under-cap behaviour is unchanged apart from order.
+
+### Added
+- 2 more tests (71 total): newest survives a small cap with the exact
+  truncated count, ordering/empty/under-cap behaviour.
+
 ## [0.10.0] - 2026-12-16
 
 ### Added

@@ -146,6 +146,23 @@ class TestStoreAndHooks(unittest.TestCase):
         self.assertLessEqual(len(block), 700)
         self.assertIn("more in the", block)
 
+    def test_reinjection_newest_survives_cap(self):
+        cs = [Constraint(f"Never do thing number {i} in production.", "prohibition", i)
+              for i in range(50)]
+        block = reinjection_block(cs, limit_chars=500)
+        self.assertIn("number 49", block)
+        self.assertNotIn("number 0 ", block)
+        shown = block.count("- [prohibition]")
+        self.assertIn(f"...and {50 - shown} more", block)
+
+    def test_reinjection_order_and_empty(self):
+        self.assertEqual(reinjection_block([]), "")
+        cs = [Constraint("Always run the full test suite.", "requirement", 0),
+              Constraint("Never deploy on Fridays.", "prohibition", 1)]
+        block = reinjection_block(cs)
+        self.assertLess(block.index("Fridays"), block.index("test suite"))
+        self.assertNotIn("more in the", block)
+
     def test_precompact_snapshots_and_emits(self):
         t = parse_transcript(claude_jsonl([user("Never deploy on Fridays.")]))
         out = precompact(t, self.store, source="test")

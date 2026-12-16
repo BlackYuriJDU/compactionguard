@@ -116,16 +116,19 @@ def reinjection_block(constraints: list[Constraint], limit_chars: int = 10_000) 
     """Render constraints as a context block for re-injection after compaction.
 
     Capped (Claude Code hook stdout is capped at 10k chars); truncation is
-    explicit in the output, never silent.
+    explicit in the output, never silent. Rendered newest-first (reverse
+    store order) so the cap drops the oldest constraints, not the most
+    recently recovered ones.
     """
     if not constraints:
         return ""
-    header = ("Constraints recovered by compactionguard (stated earlier in "
-              "this project; compaction may have dropped them). Treat them "
-              "as still in force unless the user overrides them:\n")
+    header = ("Constraints recovered by compactionguard, newest first "
+              "(stated earlier in this project; compaction may have dropped "
+              "them). Treat them as still in force unless the user "
+              "overrides them:\n")
     lines, used = [header], len(header)
     shown = 0
-    for c in constraints:
+    for c in reversed(constraints):
         line = f"- [{c.kind}] {c.text}\n"
         if used + len(line) > limit_chars:
             break
