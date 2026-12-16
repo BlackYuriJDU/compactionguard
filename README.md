@@ -62,6 +62,7 @@ compactionguard audit ~/.codex/sessions/2026/12/15/rollout-<...>.jsonl
 compactionguard audit ~/.local/share/opencode/opencode.db  # most recent session; --session <id> for a specific one
 compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 80%
 compactionguard audit <transcript> --json --min-retention 0.8   # CI/scripting
+compactionguard audit ~/.claude/projects/ --json --min-retention 0.8  # batch
 ```
 
 `--json` prints one JSON object instead of the human report: per-compaction
@@ -69,6 +70,17 @@ retention (each boundary on its own), dropped/mutated constraints with text,
 kind, turn and overlap, and totals. Exit codes: `0` retention at/above
 `--min-retention`, `2` below it, `1` input error (message on stderr, nothing
 on stdout, so a pipe never sees half a report).
+
+Batch mode: pass several transcript paths, or a directory (scanned
+recursively for `.jsonl`/`.json`/`.db`/`.txt`), to audit a whole session
+archive in one run. `--json` then prints `files` (one entry per path, same
+per-file shape as single-file mode, or an `error` entry), aggregate
+`totals`, and aggregate `retention`. The gate is per file: exit `2` if
+*any* file is below `--min-retention`, even when the aggregate passes.
+Exit `1` if any path cannot be read — it is named on stderr and the rest
+are still reported; an empty directory is an error, not a pass. Input
+error (`1`) dominates the retention gate (`2`). Single-file behaviour is
+unchanged.
 
 ## Prevention loop (Claude Code)
 
@@ -115,7 +127,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 44 tests, stdlib only
+python3 -m unittest discover -s tests   # 50 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

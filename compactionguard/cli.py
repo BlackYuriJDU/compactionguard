@@ -1,6 +1,7 @@
 """Command line interface.
 
-  compactionguard audit <transcript> [--min-retention 0.8] [--store] [--json]
+  compactionguard audit <transcript> [<transcript> ... | <directory>]
+                        [--min-retention 0.8] [--store] [--json]
   compactionguard preserve <transcript>   # PreCompact hook: snapshot + emit
   compactionguard reinject                # SessionStart hook: emit recovery
   compactionguard store                   # list the recoverable store
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from .anonymize import anonymize_text
@@ -26,6 +28,117 @@ from .store import DEFAULT_STORE, Store
 from .transcript import load_transcript
 
 
+_BATCH_EXTS = {".jsonl", ".json", ".db", ".txt"}
+
+
+def _expand_paths(paths: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
+    """Expand directories (recursive, sorted) to transcript files.
+
+    Returns (files, errors); a missing/unreadable path or an empty
+    directory is an error entry, never silently skipped.
+    """
+    files: list[str] = []
+    errors: list[tuple[str, str]] = []
+    for path in paths:
+        if os.path.isdir(path):
+            found = []
+            for root, dirs, names in os.walk(path):
+                dirs.sort()
+                for name in sorted(names):
+                    if os.path.splitext(name)[1].lower() in _BATCH_EXTS:
+                        found.append(os.path.join(root, name))
+            if found:
+                files.extend(found)
+            else:
+                errors.append((path, "no transcripts "
+                                      "(.jsonl/.json/.db/.txt) found"))
+        elif os.path.exists(path):
+            files.append(path)
+        else:
+            errors.append((path, "no such file or directory"))
+    return files, errors
+
+
+def _audit_batch(args, store) -> int:
+    """Batch audit: aggregate over every readable file, report the rest.
+
+    Exit 1 if any path could not be read (named on stderr, remaining
+    files still reported); else 2 if any file is below --min-retention;
+    else 0. Input error dominates the retention gate.
+    """
+    files, errors = _expand_paths(args.transcript)
+    entries: list[dict] = []
+    totals = {"files": len(files) + len(errors), "audited": 0,
+              "errors": len(errors), "compactions": 0, "total": 0,
+              "retained": 0, "mutated": 0, "dropped": 0}
+    below: list[str] = []
+    for path, message in errors:
+        print(f"error: cannot audit {path}: {message}", file=sys.stderr)
+        entries.append({"path": path, "error": message})
+    for path in files:
+        try:
+            transcript = load_transcript(path, session_id=args.session)
+        except (OSError, ValueError) as e:
+            print(f"error: cannot audit {path}: {e}", file=sys.stderr)
+            entries.append({"path": path, "error": str(e)})
+            totals["errors"] += 1
+            continue
+        report = audit_transcript(transcript)
+        entry = {"path": path}
+        entry.update(report.to_dict(source_format=transcript.source_format,
+                                    min_retention=args.min_retention))
+        if args.store and report.dropped:
+            entry["stored"] = store.add(report.dropped, source=path)
+        entries.append(entry)
+        totals["audited"] += 1
+        totals["compactions"] += report.compactions
+        totals["total"] += report.total
+        for status in ("retained", "mutated", "dropped"):
+            totals[status] += report.count(status)
+        if (args.min_retention is not None
+                and report.retention < args.min_retention):
+            below.append(path)
+    entries.sort(key=lambda e: e["path"])
+    retention = (totals["retained"] / totals["total"]
+                 if totals["total"] else 1.0)
+    if args.json:
+        print(json.dumps({
+            "files": entries,
+            "totals": totals,
+            "retention": round(retention, 4),
+            "min_retention": args.min_retention,
+            "passed": (None if args.min_retention is None
+                       else not below and totals["errors"] == 0),
+        }, indent=2))
+    else:
+        for entry in entries:
+            print(f"\n== {entry['path']}")
+            if "error" in entry:
+                print(f"error: {entry['error']}")
+            else:
+                print(f"format: {entry['format']}")
+                t = entry["totals"]
+                print(f"compactions audited: {entry['compactions']}")
+                print(f"constraints found:   {t['total']}")
+                print(f"retained: {t['retained']}  mutated: {t['mutated']}  "
+                      f"dropped: {t['dropped']}")
+                print(f"retention: {entry['retention']:.0%}")
+        print(f"\nfiles audited: {totals['audited']}/{totals['files']}  "
+              f"errors: {totals['errors']}")
+        print(f"constraints: {totals['total']}  "
+              f"retained: {totals['retained']}  "
+              f"mutated: {totals['mutated']}  dropped: {totals['dropped']}")
+        print(f"aggregate retention: {retention:.0%}")
+    if totals["errors"]:
+        return 1
+    if below:
+        print(f"\nretention below threshold {args.min_retention:.0%} in: "
+              + ", ".join(below), file=sys.stderr)
+        return 2
+    return 0
+
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="compactionguard", description=__doc__)
     parser.add_argument("--store-path", default=DEFAULT_STORE,
@@ -33,7 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_audit = sub.add_parser("audit", help="audit a transcript for compaction loss")
-    p_audit.add_argument("transcript")
+    p_audit.add_argument("transcript", nargs="+",
+                         help="transcript file(s), or directorie(s) scanned "
+                              "recursively for .jsonl/.json/.db/.txt transcripts")
     p_audit.add_argument("--min-retention", type=float, default=None,
                          help="exit 2 if retention is below this fraction")
     p_audit.add_argument("--session", default=None,
@@ -100,6 +215,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: --min-retention must be between 0 and 1, "
                   f"got {args.min_retention}", file=sys.stderr)
             return 1
+        if len(args.transcript) > 1 or os.path.isdir(args.transcript[0]):
+            return _audit_batch(args, store)
+        args.transcript = args.transcript[0]
         try:
             transcript = load_transcript(args.transcript, session_id=args.session)
         except (OSError, ValueError) as e:

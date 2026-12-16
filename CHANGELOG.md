@@ -3,6 +3,21 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.6.0] - 2026-12-15
+
+### Added
+- Batch audit: `audit` accepts multiple transcript paths or a directory
+  (scanned recursively for `.jsonl`/`.json`/`.db`/`.txt`) and reports
+  per-file retention plus aggregate totals, reusing the `--json` shape
+  per file. The `--min-retention` gate is per file (exit 2 if any file
+  is below it, even when the aggregate passes); an unreadable path is
+  named on stderr with the rest still reported (exit 1, dominating the
+  gate); an empty directory is an error, not a pass. Single-file
+  behaviour unchanged.
+- 6 more tests (50 total): directory aggregate, per-file gate both ways,
+  unreadable path, error-over-gate precedence, empty directory, human
+  batch output.
+
 ## [0.5.0] - 2026-12-15
 
 ### Added
