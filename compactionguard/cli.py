@@ -1,7 +1,8 @@
 """Command line interface.
 
   compactionguard audit <transcript> [<transcript> ... | <directory>]
-                        [--min-retention 0.8] [--exclude <glob>] [--store] [--json]
+                        [--min-retention 0.8] [--exclude <glob>]
+                        [--since 7d|YYYY-MM-DD] [--store] [--json|--csv]
   compactionguard preserve <transcript>   # PreCompact hook: snapshot + emit
   compactionguard reinject                # SessionStart hook: emit recovery
   compactionguard store                   # list the recoverable store
@@ -18,10 +19,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime
 import fnmatch
 import json
 import os
+import re
 import sys
+import time
 
 from .anonymize import anonymize_text
 from .audit import audit_transcript
@@ -33,20 +37,44 @@ from .transcript import load_transcript
 _BATCH_EXTS = {".jsonl", ".json", ".db", ".txt"}
 
 
+def _parse_since(value: str, now: float | None = None) -> float:
+    """Parse a --since value to an mtime cutoff (epoch seconds).
+
+    Accepts `<N>d` (modified within the last N days) or `YYYY-MM-DD`
+    (modified on/after that local date). Raises ValueError otherwise.
+    """
+    match = re.fullmatch(r"(\d+)d", value.strip())
+    if match:
+        return (time.time() if now is None else now) \
+            - int(match.group(1)) * 86400
+    try:
+        day = datetime.date.fromisoformat(value.strip())
+    except ValueError:
+        raise ValueError(
+            f"invalid --since {value!r}: use <N>d (e.g. 7d) or "
+            f"YYYY-MM-DD") from None
+    return datetime.datetime.combine(day, datetime.time.min).timestamp()
+
+
 def _expand_paths(paths: list[str],
                   exclude: tuple[str, ...] = (),
-                  ) -> tuple[list[str], list[tuple[str, str]], list[str]]:
+                  since_cutoff: float | None = None,
+                  ) -> tuple[list[str], list[tuple[str, str]], list[str],
+                             list[str]]:
     """Expand directories (recursive, sorted) to transcript files.
 
-    Returns (files, errors, excluded); a missing/unreadable path or an
-    empty directory is an error entry, never silently skipped. A
-    directory-discovered file matching any --exclude glob (fnmatch on
-    the path as discovered) goes to `excluded`, never silently dropped.
-    Explicitly named paths are never excluded.
+    Returns (files, errors, excluded, since_excluded); a
+    missing/unreadable path or an empty directory is an error entry,
+    never silently skipped. A directory-discovered file matching any
+    --exclude glob (fnmatch on the path as discovered) goes to
+    `excluded`, and one whose mtime is older than the --since cutoff
+    goes to `since_excluded` (glob wins if both match); neither is
+    silently dropped. Explicitly named paths are never filtered.
     """
     files: list[str] = []
     errors: list[tuple[str, str]] = []
     excluded: list[str] = []
+    since_excluded: list[str] = []
     for path in paths:
         if os.path.isdir(path):
             found = []
@@ -60,6 +88,9 @@ def _expand_paths(paths: list[str],
                     if any(fnmatch.fnmatch(candidate, glob)
                            for glob in exclude):
                         excluded.append(candidate)
+                    elif since_cutoff is not None and \
+                            os.path.getmtime(candidate) < since_cutoff:
+                        since_excluded.append(candidate)
                     else:
                         files.append(candidate)
             else:
@@ -69,7 +100,7 @@ def _expand_paths(paths: list[str],
             files.append(path)
         else:
             errors.append((path, "no such file or directory"))
-    return files, errors, excluded
+    return files, errors, excluded, since_excluded
 
 
 def _audit_batch(args, store) -> int:
@@ -79,11 +110,14 @@ def _audit_batch(args, store) -> int:
     files still reported); else 2 if any file is below --min-retention;
     else 0. Input error dominates the retention gate.
     """
-    files, errors, excluded = _expand_paths(args.transcript,
-                                            tuple(args.exclude or ()))
+    files, errors, excluded, since_excluded = _expand_paths(
+        args.transcript, tuple(args.exclude or ()),
+        getattr(args, "since_cutoff", None))
     entries: list[dict] = []
-    totals = {"files": len(files) + len(errors) + len(excluded),
+    totals = {"files": len(files) + len(errors) + len(excluded)
+              + len(since_excluded),
               "audited": 0, "excluded": len(excluded),
+              "since_excluded": len(since_excluded),
               "errors": len(errors), "compactions": 0, "total": 0,
               "retained": 0, "mutated": 0, "dropped": 0}
     below: list[str] = []
@@ -134,12 +168,17 @@ def _audit_batch(args, store) -> int:
                              entry["retention"], "ok"])
         for path in excluded:
             rows.append([path, "", "", "", "", "", "", "", "excluded"])
+        for path in since_excluded:
+            rows.append([path, "", "", "", "", "", "", "",
+                         "since_excluded"])
         for row in sorted(rows, key=lambda r: r[0]):
             writer.writerow(row)
     elif args.json:
         print(json.dumps({
             "files": entries,
             "excluded": sorted(excluded),
+            "since_excluded": sorted(since_excluded),
+            "since": args.since,
             "totals": totals,
             "retention": round(retention, 4),
             "min_retention": args.min_retention,
@@ -161,8 +200,12 @@ def _audit_batch(args, store) -> int:
                 print(f"retention: {entry['retention']:.0%}")
         for path in sorted(excluded):
             print(f"\n== {path}\nexcluded by --exclude")
+        for path in sorted(since_excluded):
+            print(f"\n== {path}\nexcluded by --since {args.since} "
+                  f"(mtime older than cutoff)")
         print(f"\nfiles audited: {totals['audited']}/{totals['files']}  "
-              f"errors: {totals['errors']}  excluded: {totals['excluded']}")
+              f"errors: {totals['errors']}  excluded: {totals['excluded']}  "
+              f"since_excluded: {totals['since_excluded']}")
         print(f"constraints: {totals['total']}  "
               f"retained: {totals['retained']}  "
               f"mutated: {totals['mutated']}  dropped: {totals['dropped']}")
@@ -194,6 +237,12 @@ def main(argv: list[str] | None = None) -> int:
                          help="skip directory-discovered files matching this "
                               "glob (repeatable; explicitly named paths are "
                               "never excluded; skipped files are listed)")
+    p_audit.add_argument("--since", default=None, metavar="7d|YYYY-MM-DD",
+                         help="only audit directory-discovered files "
+                              "modified within the last <N>d days, or "
+                              "on/after YYYY-MM-DD (explicitly named paths "
+                              "are never filtered; skipped files are "
+                              "listed as since_excluded)")
     p_audit.add_argument("--session", default=None,
                          help="OpenCode session id (default: most recent in the .db)")
     p_audit.add_argument("--store", action="store_true",
@@ -268,6 +317,13 @@ def main(argv: list[str] | None = None) -> int:
             print("error: --csv and --json are mutually exclusive",
                   file=sys.stderr)
             return 1
+        args.since_cutoff = None
+        if args.since is not None:
+            try:
+                args.since_cutoff = _parse_since(args.since)
+            except ValueError as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 1
         if len(args.transcript) > 1 or os.path.isdir(args.transcript[0]) \
                 or args.csv:
             return _audit_batch(args, store)

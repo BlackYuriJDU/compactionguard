@@ -3,6 +3,20 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.9.0] - 2026-12-16
+
+### Added
+- Batch audit `--since <N>d|YYYY-MM-DD`: directory-discovered transcripts
+  whose mtime is older than the cutoff are skipped for gating but never
+  silently dropped — listed under `since_excluded` in `--json` (with the
+  `since` value echoed), a `since_excluded` status row in `--csv`, named
+  in the human report, counted in `totals.since_excluded`. Explicitly
+  named paths are never filtered; invalid values exit 1. Lets CI audit
+  only recent sessions instead of re-reading a whole archive.
+- 5 more tests (62 total): old fixture filtered/listed and no longer
+  gating, ISO-date form, explicit old path still audited (batch and
+  single), invalid values, CSV status row.
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

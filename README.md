@@ -64,6 +64,7 @@ compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 8
 compactionguard audit <transcript> --json --min-retention 0.8   # CI/scripting
 compactionguard audit ~/.claude/projects/ --json --min-retention 0.8  # batch
 compactionguard audit ~/.claude/projects/ --exclude '*/archive/*' --min-retention 0.8
+compactionguard audit ~/.claude/projects/ --since 7d --min-retention 0.8  # recent sessions only
 compactionguard audit ~/.claude/projects/ --csv > retention.csv  # trend tracking
 ```
 
@@ -86,7 +87,13 @@ error (`1`) dominates the retention gate (`2`). `--exclude <glob>`
 experiments or fixtures that should not gate CI. Excluded files are never
 silently dropped: they are listed under `excluded` in `--json` (and named
 in the human report) and counted in `totals.excluded`. Explicitly named
-paths are never excluded, so naming a file always audits it. Single-file
+paths are never excluded, so naming a file always audits it.
+`--since <N>d` (or `--since YYYY-MM-DD`) applies the same treatment by
+file mtime: directory-discovered transcripts older than the cutoff are
+listed under `since_excluded` in `--json` (status row in `--csv`, named
+in the human report) and counted in `totals.since_excluded`, so CI can
+gate only recent sessions without re-reading a whole archive. Explicitly
+named paths are never filtered; an invalid value is exit `1`. Single-file
 behaviour is otherwise unchanged. `--csv` prints one row per file
 (`path,format,compactions,total,retained,mutated,dropped,retention,status`,
 sorted by path) for diffing/plotting an archive over time; excluded and

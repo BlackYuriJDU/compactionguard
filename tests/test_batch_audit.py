@@ -1,9 +1,11 @@
 import contextlib
 import csv
+import datetime
 import io
 import json
 import os
 import tempfile
+import time
 import unittest
 
 from compactionguard.cli import main as cli_main
@@ -64,7 +66,8 @@ class TestBatchAudit(unittest.TestCase):
         self.assertEqual([os.path.basename(f["path"]) for f in payload["files"]],
                          ["clean.jsonl", "lossy.jsonl"])
         self.assertEqual(payload["totals"],
-                         {"files": 2, "audited": 2, "excluded": 0, "errors": 0,
+                         {"files": 2, "audited": 2, "excluded": 0,
+                          "since_excluded": 0, "errors": 0,
                           "compactions": 2, "total": 4, "retained": 3,
                           "mutated": 0, "dropped": 1})
         self.assertEqual(payload["retention"], 0.75)
@@ -196,6 +199,72 @@ class TestBatchAudit(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("lossy.jsonl", err)
         self.assertIn("path,format,compactions", out)
+
+    def _age(self, path, days):
+        old = time.time() - days * 86400
+        os.utime(path, (old, old))
+
+    def test_since_filters_old_file_and_lists_it(self):
+        self._age(self.lossy, 30)
+        rc, out, _ = self.run_cli(self.dir, "--json", "--since", "7d",
+                                  "--min-retention", "0.9")
+        self.assertEqual(rc, 0)  # old lossy file no longer gates
+        payload = json.loads(out)
+        self.assertTrue(payload["passed"])
+        self.assertEqual(payload["since"], "7d")
+        self.assertEqual(payload["since_excluded"], [self.lossy])
+        self.assertEqual(payload["totals"]["since_excluded"], 1)
+        self.assertEqual(payload["totals"]["audited"], 1)
+        self.assertEqual(payload["totals"]["files"], 2)
+        self.assertEqual([f["path"] for f in payload["files"]], [self.clean])
+        # Human output names it too.
+        rc, out, _ = self.run_cli(self.dir, "--since", "7d")
+        self.assertEqual(rc, 0)
+        self.assertIn("excluded by --since 7d", out)
+        self.assertIn("since_excluded: 1", out)
+
+    def test_since_accepts_iso_date(self):
+        self._age(self.lossy, 30)
+        cutoff = (datetime.date.today()
+                  - datetime.timedelta(days=7)).isoformat()
+        rc, out, _ = self.run_cli(self.dir, "--json", "--since", cutoff)
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertEqual(payload["since_excluded"], [self.lossy])
+        self.assertEqual(payload["totals"]["audited"], 1)
+
+    def test_since_never_filters_explicit_path(self):
+        self._age(self.lossy, 30)
+        # Discovered copy is filtered; the explicit one is audited + gates.
+        rc, out, err = self.run_cli(self.dir, self.lossy, "--json",
+                                    "--since", "7d",
+                                    "--min-retention", "0.9")
+        self.assertEqual(rc, 2)
+        payload = json.loads(out)
+        self.assertEqual(payload["since_excluded"], [self.lossy])
+        self.assertIn(self.lossy, [f["path"] for f in payload["files"]])
+        self.assertIn("lossy.jsonl", err)
+        # Single explicit old file: audited normally.
+        rc, out, _ = self.run_cli(self.lossy, "--json", "--since", "7d")
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["retention"], 0.5)
+
+    def test_since_invalid_value_exit_1(self):
+        for bad in ("last week", "-3d", "2026-13-01", "7"):
+            rc, out, err = self.run_cli(self.dir, "--json",
+                                        f"--since={bad}")
+            self.assertEqual(rc, 1, bad)
+            self.assertEqual(out, "")
+            self.assertIn("--since", err)
+
+    def test_since_csv_status_row(self):
+        self._age(self.lossy, 30)
+        rc, out, _ = self.run_cli(self.dir, "--csv", "--since", "7d")
+        self.assertEqual(rc, 0)
+        rows = {r["path"]: r for r in csv.DictReader(io.StringIO(out))}
+        self.assertEqual(rows[self.lossy]["status"], "since_excluded")
+        self.assertEqual(rows[self.lossy]["retention"], "")
+        self.assertEqual(rows[self.clean]["status"], "ok")
 
     def test_multiple_paths_human_output(self):
         rc, out, _ = self.run_cli(self.clean, self.lossy)
