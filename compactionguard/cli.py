@@ -30,12 +30,22 @@ import time
 
 from .anonymize import anonymize_text
 from .audit import audit_transcript
-from .hooks import hook_config_json, precompact, session_start
+from .hooks import PRESERVE_CAP, hook_config_json, precompact, session_start
 from .store import DEFAULT_STORE, Store
 from .transcript import load_transcript
 
 
 _BATCH_EXTS = {".jsonl", ".json", ".db", ".txt"}
+
+
+def _positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a positive integer") from None
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return parsed
 
 
 def _parse_since(value: str, now: float | None = None) -> float:
@@ -263,7 +273,13 @@ def main(argv: list[str] | None = None) -> int:
     p_preserve.add_argument("--session", default=None,
                             help="OpenCode session id (default: most recent)")
 
-    sub.add_parser("reinject", help="SessionStart(compact) hook entry point")
+    p_reinject = sub.add_parser("reinject", help="SessionStart(compact) hook entry point")
+    for hook_parser in (p_preserve, p_reinject):
+        hook_parser.add_argument(
+            "--limit", type=_positive_int, default=PRESERVE_CAP, metavar="CHARS",
+            help="character budget for displayed constraints (default: %(default)s; "
+                 "truncation notice is additional)",
+        )
     p_store = sub.add_parser(
         "store", help="list constraints in the recoverable store")
     store_sub = p_store.add_subparsers(dest="store_command")
@@ -293,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
         print(hook_config_json())
         return 0
     if args.command == "reinject":
-        sys.stdout.write(session_start(store))
+        sys.stdout.write(session_start(store, limit_chars=args.limit))
         return 0
     if args.command == "store" and getattr(args, "store_command", None) == "prune":
         match = re.fullmatch(r"(\d+)d", args.older_than.strip())
@@ -317,7 +333,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "preserve":
         transcript = load_transcript(args.transcript, session_id=args.session)
-        sys.stdout.write(precompact(transcript, store, source=args.transcript))
+        sys.stdout.write(precompact(transcript, store, source=args.transcript,
+                                    limit_chars=args.limit))
         return 0
     if args.command == "anonymize":
         with open(args.transcript, encoding="utf-8", errors="replace") as f:
