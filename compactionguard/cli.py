@@ -1,6 +1,6 @@
 """Command line interface.
 
-  compactionguard audit <transcript> [--min-retention 0.8] [--store]
+  compactionguard audit <transcript> [--min-retention 0.8] [--store] [--json]
   compactionguard preserve <transcript>   # PreCompact hook: snapshot + emit
   compactionguard reinject                # SessionStart hook: emit recovery
   compactionguard store                   # list the recoverable store
@@ -8,13 +8,15 @@
   compactionguard anonymize <transcript>  # shareable redacted fixture
   compactionguard demo                    # simulated 60-second demo
 
-Exit codes: 0 ok, 2 retention below --min-retention (CI/hook gate), 1 error.
+Exit codes: 0 ok (retention at/above --min-retention when given),
+2 retention below --min-retention (CI/hook gate), 1 input error.
 Local-only: no network, no uploads, transcripts never leave the machine.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from .anonymize import anonymize_text
@@ -38,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
                          help="OpenCode session id (default: most recent in the .db)")
     p_audit.add_argument("--store", action="store_true",
                          help="save dropped/mutated constraints to the recoverable store")
+    p_audit.add_argument("--json", action="store_true",
+                         help="print one JSON object (per-compaction retention, "
+                              "dropped constraints, totals) instead of the human report")
 
     p_preserve = sub.add_parser("preserve", help="PreCompact hook entry point")
     p_preserve.add_argument("transcript")
@@ -91,14 +96,31 @@ def main(argv: list[str] | None = None) -> int:
               "review before sharing", file=sys.stderr)
         return 0
     if args.command == "audit":
-        transcript = load_transcript(args.transcript, session_id=args.session)
+        if args.min_retention is not None and not 0.0 <= args.min_retention <= 1.0:
+            print(f"error: --min-retention must be between 0 and 1, "
+                  f"got {args.min_retention}", file=sys.stderr)
+            return 1
+        try:
+            transcript = load_transcript(args.transcript, session_id=args.session)
+        except (OSError, ValueError) as e:
+            print(f"error: cannot audit {args.transcript}: {e}", file=sys.stderr)
+            return 1
         report = audit_transcript(transcript)
-        print(f"format: {transcript.source_format}")
-        print(report.render())
+        stored = None
         if args.store and report.dropped:
-            added = store.add(report.dropped, source=args.transcript)
-            print(f"\nsaved {added} dropped/mutated constraint(s) to {store.path}")
-            print("recover them with: compactionguard reinject")
+            stored = store.add(report.dropped, source=args.transcript)
+        if args.json:
+            payload = report.to_dict(source_format=transcript.source_format,
+                                     min_retention=args.min_retention)
+            if stored is not None:
+                payload["stored"] = stored
+            print(json.dumps(payload, indent=2))
+        else:
+            print(f"format: {transcript.source_format}")
+            print(report.render())
+            if stored is not None:
+                print(f"\nsaved {stored} dropped/mutated constraint(s) to {store.path}")
+                print("recover them with: compactionguard reinject")
         if args.min_retention is not None and report.retention < args.min_retention:
             print(f"\nretention {report.retention:.0%} below "
                   f"threshold {args.min_retention:.0%}", file=sys.stderr)

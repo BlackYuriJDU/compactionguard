@@ -61,7 +61,14 @@ compactionguard audit ~/.claude/projects/<project>/<session>.jsonl
 compactionguard audit ~/.codex/sessions/2026/12/15/rollout-<...>.jsonl
 compactionguard audit ~/.local/share/opencode/opencode.db  # most recent session; --session <id> for a specific one
 compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 80%
+compactionguard audit <transcript> --json --min-retention 0.8   # CI/scripting
 ```
+
+`--json` prints one JSON object instead of the human report: per-compaction
+retention (each boundary on its own), dropped/mutated constraints with text,
+kind, turn and overlap, and totals. Exit codes: `0` retention at/above
+`--min-retention`, `2` below it, `1` input error (message on stderr, nothing
+on stdout, so a pipe never sees half a report).
 
 ## Prevention loop (Claude Code)
 
@@ -108,7 +115,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 38 tests, stdlib only
+python3 -m unittest discover -s tests   # 44 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

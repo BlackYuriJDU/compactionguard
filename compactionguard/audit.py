@@ -24,10 +24,55 @@ class Finding:
     overlap: float
 
 
+def _finding_dict(f: Finding) -> dict:
+    return {
+        "text": f.constraint.text,
+        "kind": f.constraint.kind,
+        "turn": f.constraint.turn,
+        "status": f.status,
+        "overlap": round(f.overlap, 4),
+    }
+
+
+@dataclass
+class CompactionAudit:
+    """One compaction boundary: every constraint seen so far vs its summary."""
+
+    index: int  # 1-based, in transcript order
+    findings: list[Finding] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return len(self.findings)
+
+    def count(self, status: str) -> int:
+        return sum(1 for f in self.findings if f.status == status)
+
+    @property
+    def retention(self) -> float:
+        if not self.findings:
+            return 1.0
+        return self.count("retained") / len(self.findings)
+
+    def to_dict(self) -> dict:
+        return {
+            "index": self.index,
+            "total": self.total,
+            "retained": self.count("retained"),
+            "mutated": self.count("mutated"),
+            "dropped": self.count("dropped"),
+            "retention": round(self.retention, 4),
+            "dropped_constraints": [
+                _finding_dict(f) for f in self.findings if f.status != "retained"
+            ],
+        }
+
+
 @dataclass
 class AuditReport:
     findings: list[Finding] = field(default_factory=list)
     compactions: int = 0
+    per_compaction: list[CompactionAudit] = field(default_factory=list)
 
     @property
     def total(self) -> int:
@@ -46,6 +91,34 @@ class AuditReport:
     @property
     def dropped(self) -> list[Constraint]:
         return [f.constraint for f in self.findings if f.status != "retained"]
+
+    def to_dict(self, source_format: str | None = None,
+                min_retention: float | None = None) -> dict:
+        """Machine-readable report for CI/scripting (audit --json).
+
+        Overall findings carry the worst status per constraint across all
+        boundaries; per_compaction shows each boundary on its own, so a
+        constraint lost at compaction 2 is distinguishable from one lost
+        at compaction 1.
+        """
+        return {
+            "format": source_format,
+            "compactions": self.compactions,
+            "per_compaction": [c.to_dict() for c in self.per_compaction],
+            "totals": {
+                "total": self.total,
+                "retained": self.count("retained"),
+                "mutated": self.count("mutated"),
+                "dropped": self.count("dropped"),
+            },
+            "retention": round(self.retention, 4),
+            "min_retention": min_retention,
+            "passed": (None if min_retention is None
+                       else self.retention >= min_retention),
+            "dropped_constraints": [
+                _finding_dict(f) for f in self.findings if f.status != "retained"
+            ],
+        }
 
     def render(self) -> str:
         lines = [
@@ -100,11 +173,14 @@ def audit_transcript(transcript: Transcript) -> AuditReport:
         offset += len(seg.messages)
         if seg.summary is None:
             continue
-        for c in seen.values():
+        boundary = CompactionAudit(index=len(report.per_compaction) + 1)
+        for c in sorted(seen.values(), key=lambda c: c.turn):
             f = classify(c, seg.summary)
+            boundary.findings.append(f)
             prev = worst.get(c.hash)
             if prev is None or rank[f.status] > rank[prev.status]:
                 worst[c.hash] = f
+        report.per_compaction.append(boundary)
     if not worst and seen:
         # No compaction yet: everything is trivially retained. Report it so
         # `preserve`/`audit` on a live session still shows what is at stake.

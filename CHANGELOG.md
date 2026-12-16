@@ -3,6 +3,18 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.5.0] - 2026-12-15
+
+### Added
+- `audit --json`: one JSON object with per-compaction retention (each
+  boundary scored on its own, so where a constraint was lost is visible),
+  dropped/mutated constraints (text, kind, turn, overlap), totals, and
+  the `--min-retention` verdict. Exit codes documented: 0 at/above the
+  threshold, 2 below, 1 input error with nothing on stdout. Human
+  output unchanged by default.
+- 6 more tests (44 total): JSON shape, per-boundary split, exit codes
+  both ways, input-error and out-of-range threshold paths.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added
