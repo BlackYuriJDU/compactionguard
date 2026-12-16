@@ -3,6 +3,22 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [0.10.0] - 2026-12-16
+
+### Added
+- `store prune --older-than <N>d [--dry-run]`: removes recoverable-store
+  records whose `stored_at` is more than N days old, so the append-only
+  store no longer grows forever (and `reinject`'s 10k cap stops crowding
+  out the newest constraints). Records without a parseable `stored_at`
+  are kept and counted in the output, never silently dropped; surviving
+  lines are preserved byte-for-byte via an atomic temp-file rename;
+  `--dry-run` prints the same counts and changes nothing; an invalid
+  value exits 1, consistent with `audit --since`.
+- 7 more tests (69 total): old pruned / recent kept byte-for-byte,
+  undated and non-JSON lines kept and counted, dry-run untouched,
+  invalid values, cutoff boundary kept, missing store no-op, plain
+  `store` listing unchanged.
+
 ## [0.9.0] - 2026-12-16
 
 ### Added

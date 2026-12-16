@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 
 from .extract import Constraint
@@ -54,6 +55,61 @@ class Store:
                 rec["stored_at"] = int(time.time())
                 f.write(json.dumps(rec) + "\n")
         return len(fresh)
+
+    def prune(self, older_than_days: int, dry_run: bool = False,
+              now: float | None = None) -> dict:
+        """Remove records stored more than `older_than_days` ago.
+
+        Records without a parseable `stored_at` (including lines that
+        are not JSON at all) are kept and counted as `undated`, never
+        silently dropped. Surviving lines are preserved byte-for-byte;
+        the rewrite goes to a temp file in the same directory and is
+        renamed over the store, so a crash cannot truncate it.
+        Returns {"removed": n, "kept": n, "undated": n}.
+        """
+        result = {"removed": 0, "kept": 0, "undated": 0}
+        if not os.path.exists(self.path):
+            return result
+        cutoff = (time.time() if now is None else now) \
+            - older_than_days * 86400
+        survivors: list[str] = []
+        with open(self.path, encoding="utf-8") as f:
+            lines = f.readlines()
+        for line in lines:
+            if not line.strip():
+                survivors.append(line)
+                continue
+            try:
+                stored_at = json.loads(line).get("stored_at")
+                if isinstance(stored_at, bool):
+                    raise TypeError("stored_at must be epoch seconds")
+                stored_at = float(stored_at)
+            except (ValueError, TypeError, AttributeError):
+                stored_at = None
+            if stored_at is None:
+                result["undated"] += 1
+                result["kept"] += 1
+                survivors.append(line)
+            elif stored_at < cutoff:
+                result["removed"] += 1
+            else:
+                result["kept"] += 1
+                survivors.append(line)
+        if dry_run or not result["removed"]:
+            return result
+        directory = os.path.dirname(os.path.abspath(self.path))
+        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".store-",
+                                   suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.writelines(survivors)
+            os.chmod(tmp, os.stat(self.path).st_mode)
+            os.replace(tmp, self.path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+        return result
 
 
 def reinjection_block(constraints: list[Constraint], limit_chars: int = 10_000) -> str:

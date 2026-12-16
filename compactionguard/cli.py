@@ -6,6 +6,7 @@
   compactionguard preserve <transcript>   # PreCompact hook: snapshot + emit
   compactionguard reinject                # SessionStart hook: emit recovery
   compactionguard store                   # list the recoverable store
+  compactionguard store prune --older-than 90d [--dry-run]
   compactionguard hooks                   # print Claude Code hook config
   compactionguard anonymize <transcript>  # shareable redacted fixture
   compactionguard demo                    # simulated 60-second demo
@@ -263,7 +264,16 @@ def main(argv: list[str] | None = None) -> int:
                             help="OpenCode session id (default: most recent)")
 
     sub.add_parser("reinject", help="SessionStart(compact) hook entry point")
-    sub.add_parser("store", help="list constraints in the recoverable store")
+    p_store = sub.add_parser(
+        "store", help="list constraints in the recoverable store")
+    store_sub = p_store.add_subparsers(dest="store_command")
+    p_prune = store_sub.add_parser(
+        "prune", help="remove store records older than <N>d")
+    p_prune.add_argument("--older-than", required=True, metavar="<N>d",
+                         help="remove records whose stored_at is more "
+                              "than N days old (e.g. 90d)")
+    p_prune.add_argument("--dry-run", action="store_true",
+                         help="print the counts and change nothing")
     sub.add_parser("hooks", help="print Claude Code hook settings snippet")
     sub.add_parser("demo", help="run the simulated demo")
 
@@ -284,6 +294,19 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "reinject":
         sys.stdout.write(session_start(store))
+        return 0
+    if args.command == "store" and getattr(args, "store_command", None) == "prune":
+        match = re.fullmatch(r"(\d+)d", args.older_than.strip())
+        if not match:
+            print(f"error: invalid --older-than {args.older_than!r}: "
+                  f"use <N>d (e.g. 90d)", file=sys.stderr)
+            return 1
+        result = store.prune(int(match.group(1)), dry_run=args.dry_run)
+        verb = "would remove" if args.dry_run else "removed"
+        print(f"{verb} {result['removed']} record(s) older than "
+              f"{args.older_than.strip()}; {result['kept']} remain "
+              f"({result['undated']} without a parseable stored_at, "
+              f"kept)")
         return 0
     if args.command == "store":
         items = store.load()

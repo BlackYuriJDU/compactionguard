@@ -126,7 +126,10 @@ loop today.
   status wins. Scores are reproducible from fixtures.
 - **Store** is append-only JSONL, deduplicated by hash. Re-injection blocks
   are capped at 10k chars (the hook stdout cap) and truncation is explicit,
-  never silent.
+  never silent. `compactionguard store prune --older-than 90d [--dry-run]`
+  shrinks it: records older than N days are removed (atomic temp-file
+  rewrite, survivors preserved byte-for-byte), records without a parseable
+  `stored_at` are kept and counted, never silently dropped.
 
 ## Honest limits
 
@@ -145,7 +148,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 54 tests, stdlib only
+python3 -m unittest discover -s tests   # 69 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 
