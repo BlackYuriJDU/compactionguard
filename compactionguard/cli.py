@@ -319,7 +319,13 @@ def main(argv: list[str] | None = None) -> int:
         print(hook_config_json())
         return 0
     if args.command == "reinject":
-        sys.stdout.write(session_start(store, limit_chars=args.limit))
+        try:
+            block = session_start(store, limit_chars=args.limit)
+        except OSError as e:
+            print(f"error: cannot read store {args.store_path}: {e}",
+                  file=sys.stderr)
+            return 1
+        sys.stdout.write(block)
         return 0
     if args.command == "store" and getattr(args, "store_command", None) == "prune":
         match = re.fullmatch(r"(\d+)d", args.older_than.strip())
@@ -327,7 +333,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: invalid --older-than {args.older_than!r}: "
                   f"use <N>d (e.g. 90d)", file=sys.stderr)
             return 1
-        result = store.prune(int(match.group(1)), dry_run=args.dry_run)
+        try:
+            result = store.prune(int(match.group(1)), dry_run=args.dry_run)
+        except OSError as e:
+            print(f"error: cannot read store {args.store_path}: {e}",
+                  file=sys.stderr)
+            return 1
         verb = "would remove" if args.dry_run else "removed"
         print(f"{verb} {result['removed']} record(s) older than "
               f"{args.older_than.strip()}; {result['kept']} remain "
@@ -335,7 +346,12 @@ def main(argv: list[str] | None = None) -> int:
               f"kept)")
         return 0
     if args.command == "store":
-        items = store.load()
+        try:
+            items = store.load()
+        except OSError as e:
+            print(f"error: cannot read store {args.store_path}: {e}",
+                  file=sys.stderr)
+            return 1
         if args.json:
             print(json.dumps({
                 "count": len(items),

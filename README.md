@@ -134,7 +134,10 @@ loop today.
   `compactionguard store prune --older-than 90d [--dry-run]`
   shrinks it: records older than N days are removed (atomic temp-file
   rewrite, survivors preserved byte-for-byte), records without a parseable
-  `stored_at` are kept and counted, never silently dropped.
+  `stored_at` are kept and counted, never silently dropped. An
+  unreadable `--store-path` (e.g. a directory) is a one-line stderr
+  error naming the path with exit 1 for `store`, `reinject`, and
+  `store prune`; a missing store file still behaves as empty.
 
 ## Honest limits
 
@@ -153,7 +156,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 81 tests, stdlib only
+python3 -m unittest discover -s tests   # 82 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

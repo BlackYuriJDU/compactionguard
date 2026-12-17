@@ -310,6 +310,35 @@ class TestCli(unittest.TestCase):
             self.assertNotIn("a@b.com", written)
             self.assertIn("<email-1>", written)
 
+    def test_unreadable_store_path_reports_cleanly(self):
+        commands = (["store"], ["reinject"],
+                    ["store", "prune", "--older-than", "90d"])
+        with tempfile.TemporaryDirectory() as tmp:
+            for argv in commands:
+                with self.subTest(command=argv):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "compactionguard",
+                         "--store-path", tmp, *argv],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.count("\n"), 1)
+                    self.assertIn(f"error: cannot read store {tmp}:",
+                                  result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+            # Control: a missing store file is the normal first-run
+            # state and still behaves as an empty store.
+            missing = os.path.join(tmp, "store.jsonl")
+            for argv in commands:
+                with self.subTest(command=argv, store="missing"):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "compactionguard",
+                         "--store-path", missing, *argv],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_demo_runs(self):
         from compactionguard.demo import main as demo_main
         self.assertEqual(demo_main(), 0)
