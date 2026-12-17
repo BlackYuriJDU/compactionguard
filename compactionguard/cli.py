@@ -348,13 +348,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{c.kind}] {c.text}")
         return 0
     if args.command == "preserve":
-        transcript = load_transcript(args.transcript, session_id=args.session)
+        try:
+            transcript = load_transcript(args.transcript, session_id=args.session)
+        except (OSError, ValueError) as e:
+            print(f"error: cannot preserve {args.transcript}: {e}", file=sys.stderr)
+            return 1
         sys.stdout.write(precompact(transcript, store, source=args.transcript,
                                     limit_chars=args.limit))
         return 0
     if args.command == "anonymize":
-        with open(args.transcript, encoding="utf-8", errors="replace") as f:
-            redacted, counts = anonymize_text(f.read())
+        try:
+            with open(args.transcript, encoding="utf-8", errors="replace") as f:
+                redacted, counts = anonymize_text(f.read())
+        except OSError as e:
+            print(f"error: cannot anonymize {args.transcript}: {e}", file=sys.stderr)
+            return 1
         if args.output:
             with open(args.output, "w", encoding="utf-8") as f:
                 f.write(redacted)
