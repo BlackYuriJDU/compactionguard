@@ -3,6 +3,13 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [Unreleased]
+
+### Fixed
+- `preserve` and `anonymize` now report an unreadable transcript as a
+  one-line stderr error and exit 1 instead of exposing a Python traceback.
+  Missing paths and directories are covered for both commands. Closes #26.
+
 ## [0.16.0] - 2026-12-16
 
 ### Added

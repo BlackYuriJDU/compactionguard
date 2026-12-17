@@ -1,6 +1,8 @@
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -259,6 +261,22 @@ class TestCli(unittest.TestCase):
                         cli_main([*argv, "--limit", limit])
                     self.assertEqual(cm.exception.code, 2)
                     self.assertIn("positive", err.getvalue())
+
+    def test_preserve_and_anonymize_report_unreadable_inputs_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = os.path.join(tmp, "missing.jsonl")
+            for command in ("preserve", "anonymize"):
+                for path in (missing, tmp):
+                    with self.subTest(command=command, path=path):
+                        result = subprocess.run(
+                            [sys.executable, "-m", "compactionguard", command, path],
+                            capture_output=True, text=True, check=False,
+                        )
+                        self.assertEqual(result.returncode, 1)
+                        self.assertEqual(result.stdout, "")
+                        self.assertEqual(result.stderr.count("\n"), 1)
+                        self.assertIn(f"error: cannot {command} {path}:", result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
 
     def test_demo_runs(self):
         from compactionguard.demo import main as demo_main
