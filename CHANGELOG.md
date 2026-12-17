@@ -3,6 +3,15 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [Unreleased]
+
+### Fixed
+- `anonymize --output` to an unwritable path (a directory, or inside a
+  missing parent directory) now prints a one-line stderr error naming
+  the output path and exits 1 instead of exposing a Python traceback,
+  matching the unreadable-input handling from #26. Writing to a valid
+  path or to stdout is unchanged. Closes #28.
+
 ## [0.16.1] - 2026-12-17
 
 ### Fixed

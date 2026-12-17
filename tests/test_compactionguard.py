@@ -278,6 +278,38 @@ class TestCli(unittest.TestCase):
                         self.assertIn(f"error: cannot {command} {path}:", result.stderr)
                         self.assertNotIn("Traceback", result.stderr)
 
+    def test_anonymize_reports_unwritable_output_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "t.jsonl")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write('{"type": "user", "message": '
+                        '{"content": "mail a@b.com"}}\n')
+            for output in (tmp, os.path.join(tmp, "no-such-dir", "out.txt")):
+                with self.subTest(output=output):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "compactionguard",
+                         "anonymize", src, "-o", output],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.count("\n"), 1)
+                    self.assertIn(f"error: cannot write {output}:",
+                                  result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+            # Control: a valid output path still writes the redaction.
+            out_path = os.path.join(tmp, "fixture.jsonl")
+            result = subprocess.run(
+                [sys.executable, "-m", "compactionguard",
+                 "anonymize", src, "-o", out_path],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(out_path, encoding="utf-8") as f:
+                written = f.read()
+            self.assertNotIn("a@b.com", written)
+            self.assertIn("<email-1>", written)
+
     def test_demo_runs(self):
         from compactionguard.demo import main as demo_main
         self.assertEqual(demo_main(), 0)

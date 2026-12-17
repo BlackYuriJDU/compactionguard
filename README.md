@@ -153,7 +153,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 79 tests, stdlib only
+python3 -m unittest discover -s tests   # 81 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 
@@ -170,7 +170,9 @@ parses back with the same format and compaction count. Best-effort
 regex scrub, local-only — review the output before posting.
 
 `preserve` and `anonymize` report unreadable transcript paths as a single
-stderr error and exit 1, including for missing files and directories.
+stderr error and exit 1, including for missing files and directories;
+an unwritable `anonymize --output` path (a directory, or inside a missing
+parent) gets the same one-line error naming the output path.
 
 MIT licensed. Issues and anonymized transcript fixtures welcome.
 

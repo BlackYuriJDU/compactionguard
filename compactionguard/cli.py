@@ -364,8 +364,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: cannot anonymize {args.transcript}: {e}", file=sys.stderr)
             return 1
         if args.output:
-            with open(args.output, "w", encoding="utf-8") as f:
-                f.write(redacted)
+            try:
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(redacted)
+            except OSError as e:
+                print(f"error: cannot write {args.output}: {e}",
+                      file=sys.stderr)
+                return 1
         else:
             sys.stdout.write(redacted)
         summary = ", ".join(f"{n} {kind}(s)" for kind, n in sorted(counts.items()))
