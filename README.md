@@ -169,6 +169,9 @@ compaction boundaries, and constraint wording survive, so the fixture
 parses back with the same format and compaction count. Best-effort
 regex scrub, local-only — review the output before posting.
 
+`preserve` and `anonymize` report unreadable transcript paths as a single
+stderr error and exit 1, including for missing files and directories.
+
 MIT licensed. Issues and anonymized transcript fixtures welcome.
 
 ## Related
