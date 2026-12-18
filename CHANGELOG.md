@@ -3,6 +3,15 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [Unreleased]
+
+### Fixed
+- `audit --session <id>` now exits 1 with an error naming `--session`
+  (nothing on stdout) when any input is not an OpenCode `.db` store,
+  including a mixed `.db` plus other-transcript batch, instead of
+  silently ignoring the flag for non-OpenCode files. `--session`
+  with a `.db` input and audits without `--session` are unchanged.
+
 ## [0.16.4] - 2026-12-17
 
 ### Fixed

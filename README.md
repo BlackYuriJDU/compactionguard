@@ -60,7 +60,7 @@ That demo transcript is synthetic. Audit a real session:
 ```bash
 compactionguard audit ~/.claude/projects/<project>/<session>.jsonl
 compactionguard audit ~/.codex/sessions/2026/12/15/rollout-<...>.jsonl
-compactionguard audit ~/.local/share/opencode/opencode.db  # most recent session; --session <id> for a specific one
+compactionguard audit ~/.local/share/opencode/opencode.db  # most recent session; --session <id> for a specific one (OpenCode .db only)
 compactionguard audit <transcript> --store --min-retention 0.8  # exit 2 below 80%
 compactionguard audit <transcript> --json --min-retention 0.8   # CI/scripting
 compactionguard audit ~/.claude/projects/ --json --min-retention 0.8  # batch
@@ -81,7 +81,12 @@ archive in one run. `--json` then prints `files` (one entry per path, same
 per-file shape as single-file mode, or an `error` entry), aggregate
 `totals`, and aggregate `retention`. The gate is per file: exit `2` if
 *any* file is below `--min-retention`, even when the aggregate passes.
-Exit `1` if any path cannot be read — it is named on stderr and the rest
+`--session <id>` selects a session inside an OpenCode `.db` store. It
+is rejected (exit `1`, message on stderr, nothing on stdout) when any
+audit input is not an OpenCode `.db` — including a mixed batch of a
+`.db` plus other transcripts — instead of being silently ignored for
+the non-`.db` files. Run mixed archives in two invocations if you need
+both. Exit `1` if any path cannot be read — it is named on stderr and the rest
 are still reported; an empty directory is an error, not a pass. Input
 error (`1`) dominates the retention gate (`2`). `--exclude <glob>`
 (repeatable) skips directory-discovered files matching the glob — old
