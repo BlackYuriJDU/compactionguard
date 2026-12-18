@@ -339,6 +339,50 @@ class TestCli(unittest.TestCase):
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_preserve_and_audit_store_unreadable_store_path_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "t.jsonl")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(claude_jsonl([
+                    user("Never deploy on Fridays. "
+                         "Always use staging for load tests."),
+                    assistant("ok"), BOUNDARY,
+                    user("Summary: general progress was made."),
+                ]) + "\n")
+            other = os.path.join(tmp, "t2.jsonl")
+            with open(other, "w", encoding="utf-8") as f:
+                with open(path, encoding="utf-8") as src:
+                    f.write(src.read())
+            commands = (["preserve", path],
+                        ["audit", path, "--store"],
+                        ["audit", path, other, "--store"])
+            for argv in commands:
+                with self.subTest(command=argv):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "compactionguard",
+                         "--store-path", tmp, *argv],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.count("\n"), 1)
+                    self.assertIn(f"error: cannot write store {tmp}:",
+                                  result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+            # Control: a missing store file is the normal first-run
+            # state and still behaves as an empty store for both.
+            for i, argv in enumerate(commands):
+                with self.subTest(command=argv, store="missing"):
+                    missing = os.path.join(tmp, f"store-{i}.jsonl")
+                    result = subprocess.run(
+                        [sys.executable, "-m", "compactionguard",
+                         "--store-path", missing, *argv],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(result.stdout)
+                    self.assertTrue(os.path.exists(missing))
+
     def test_demo_runs(self):
         from compactionguard.demo import main as demo_main
         self.assertEqual(demo_main(), 0)

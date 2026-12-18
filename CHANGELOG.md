@@ -3,6 +3,16 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [Unreleased]
+
+### Fixed
+- `preserve` and `audit --store` with an unreadable `--store-path`
+  (e.g. a directory) now print a one-line stderr error naming the
+  store path and exit 1 with nothing on stdout, instead of exposing
+  a Python traceback from the store write, matching the store-read
+  handling from #29. A missing store file still behaves as an empty
+  store, and a readable store is unchanged. Closes #30.
+
 ## [0.16.3] - 2026-12-17
 
 ### Fixed

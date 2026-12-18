@@ -136,8 +136,10 @@ loop today.
   rewrite, survivors preserved byte-for-byte), records without a parseable
   `stored_at` are kept and counted, never silently dropped. An
   unreadable `--store-path` (e.g. a directory) is a one-line stderr
-  error naming the path with exit 1 for `store`, `reinject`, and
-  `store prune`; a missing store file still behaves as empty.
+  error naming the path with exit 1 for `store`, `reinject`,
+  `store prune`, `preserve`, and `audit --store` (nothing on stdout,
+  so a pipe never sees half a report); a missing store file still
+  behaves as empty.
 
 ## Honest limits
 
@@ -156,7 +158,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 82 tests, stdlib only
+python3 -m unittest discover -s tests   # 83 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 

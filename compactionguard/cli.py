@@ -149,7 +149,12 @@ def _audit_batch(args, store) -> int:
         entry.update(report.to_dict(source_format=transcript.source_format,
                                     min_retention=args.min_retention))
         if args.store and report.dropped:
-            entry["stored"] = store.add(report.dropped, source=path)
+            try:
+                entry["stored"] = store.add(report.dropped, source=path)
+            except OSError as e:
+                print(f"error: cannot write store {store.path}: {e}",
+                      file=sys.stderr)
+                return 1
         entries.append(entry)
         totals["audited"] += 1
         totals["compactions"] += report.compactions
@@ -369,8 +374,14 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError) as e:
             print(f"error: cannot preserve {args.transcript}: {e}", file=sys.stderr)
             return 1
-        sys.stdout.write(precompact(transcript, store, source=args.transcript,
-                                    limit_chars=args.limit))
+        try:
+            block = precompact(transcript, store, source=args.transcript,
+                               limit_chars=args.limit)
+        except OSError as e:
+            print(f"error: cannot write store {args.store_path}: {e}",
+                  file=sys.stderr)
+            return 1
+        sys.stdout.write(block)
         return 0
     if args.command == "anonymize":
         try:
@@ -421,7 +432,12 @@ def main(argv: list[str] | None = None) -> int:
         report = audit_transcript(transcript)
         stored = None
         if args.store and report.dropped:
-            stored = store.add(report.dropped, source=args.transcript)
+            try:
+                stored = store.add(report.dropped, source=args.transcript)
+            except OSError as e:
+                print(f"error: cannot write store {args.store_path}: {e}",
+                      file=sys.stderr)
+                return 1
         if args.json:
             payload = report.to_dict(source_format=transcript.source_format,
                                      min_retention=args.min_retention)
