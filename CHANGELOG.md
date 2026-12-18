@@ -3,7 +3,7 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
-## [Unreleased]
+## [0.16.4] - 2026-12-17
 
 ### Fixed
 - `preserve` and `audit --store` with an unreadable `--store-path`
