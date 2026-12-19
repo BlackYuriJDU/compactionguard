@@ -39,6 +39,29 @@ from .transcript import load_transcript
 _BATCH_EXTS = {".jsonl", ".json", ".db", ".txt"}
 
 
+def _is_opencode_db(path: str) -> bool:
+    """True for an OpenCode store: a SQLite file, or a `.db` path.
+
+    `load_transcript` selects the OpenCode parser by SQLite magic, so
+    either signal means `--session` would actually be forwarded. The
+    suffix check keeps a `.db` input on the parse-error path (named
+    file, exit 1) rather than the `--session` rejection below.
+    """
+    if os.path.splitext(path)[1].lower() == ".db":
+        return True
+    try:
+        with open(path, "rb") as f:
+            return f.read(16).startswith(b"SQLite format 3")
+    except OSError:
+        return False
+
+
+def _session_rejection(paths: list[str]) -> str:
+    named = ", ".join(paths) if paths else "no OpenCode .db input"
+    return (f"error: --session only applies to OpenCode .db inputs; "
+            f"refusing to silently ignore it for: {named}")
+
+
 def _positive_int(value: str) -> int:
     try:
         parsed = int(value)
@@ -125,6 +148,13 @@ def _audit_batch(args, store) -> int:
     files, errors, excluded, since_excluded = _expand_paths(
         args.transcript, tuple(args.exclude or ()),
         getattr(args, "since_cutoff", None))
+    if getattr(args, "session", None) is not None:
+        non_db = [p for p in files if not _is_opencode_db(p)]
+        if non_db or not files:
+            # Mixed or .db-less inputs: reject before any report so
+            # --session is never silently dropped for part of a batch.
+            print(_session_rejection(non_db), file=sys.stderr)
+            return 1
     entries: list[dict] = []
     totals = {"files": len(files) + len(errors) + len(excluded)
               + len(since_excluded),
@@ -263,7 +293,8 @@ def main(argv: list[str] | None = None) -> int:
                               "are never filtered; skipped files are "
                               "listed as since_excluded)")
     p_audit.add_argument("--session", default=None,
-                         help="OpenCode session id (default: most recent in the .db)")
+                         help="OpenCode session id (default: most recent in the .db; "
+                              "rejected when any audit input is not an OpenCode .db)")
     p_audit.add_argument("--store", action="store_true",
                          help="save dropped/mutated constraints to the recoverable store")
     p_audit.add_argument("--json", action="store_true",
@@ -424,6 +455,9 @@ def main(argv: list[str] | None = None) -> int:
                 or args.csv:
             return _audit_batch(args, store)
         args.transcript = args.transcript[0]
+        if args.session is not None and not _is_opencode_db(args.transcript):
+            print(_session_rejection([args.transcript]), file=sys.stderr)
+            return 1
         try:
             transcript = load_transcript(args.transcript, session_id=args.session)
         except (OSError, ValueError) as e:

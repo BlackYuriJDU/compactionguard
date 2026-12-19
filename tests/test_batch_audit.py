@@ -4,6 +4,7 @@ import datetime
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -265,6 +266,54 @@ class TestBatchAudit(unittest.TestCase):
         self.assertEqual(rows[self.lossy]["status"], "since_excluded")
         self.assertEqual(rows[self.lossy]["retention"], "")
         self.assertEqual(rows[self.clean]["status"], "ok")
+
+    def test_session_rejected_for_single_non_db(self):
+        rc, out, err = self.run_cli(self.clean, "--session", "ses_a")
+        self.assertEqual(rc, 1)
+        self.assertEqual(out, "")
+        self.assertIn("--session", err)
+        self.assertIn("clean.jsonl", err)
+
+    def test_session_rejected_when_no_db_in_batch(self):
+        rc, out, err = self.run_cli(
+            self.clean, self.lossy, "--session", "ses_a", "--json")
+        self.assertEqual(rc, 1)
+        self.assertEqual(out, "")
+        self.assertIn("--session", err)
+
+    def test_session_rejected_for_mixed_db_and_jsonl(self):
+        db = os.path.join(self.tmp.name, "opencode.db")
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE t (x TEXT)")
+        conn.commit()
+        conn.close()
+        rc, out, err = self.run_cli(
+            db, self.clean, "--session", "ses_a")
+        self.assertEqual(rc, 1)
+        self.assertEqual(out, "")
+        self.assertIn("--session", err)
+        self.assertIn("clean.jsonl", err)
+
+    def test_session_with_db_still_audits(self):
+        db = os.path.join(self.tmp.name, "opencode.db")
+        conn = sqlite3.connect(db)
+        conn.executescript(
+            "CREATE TABLE session (id TEXT, directory TEXT,"
+            " time_created INT, time_updated INT);"
+            "CREATE TABLE message (id TEXT, session_id TEXT,"
+            " time_created INT, data TEXT);"
+            "CREATE TABLE part (id TEXT, message_id TEXT,"
+            " session_id TEXT, data TEXT);")
+        conn.execute("INSERT INTO message VALUES ('m1', 'ses_a', 1, ?)",
+                     (json.dumps({"role": "user"}),))
+        conn.execute("INSERT INTO part VALUES ('p1', 'm1', 'ses_a', ?)",
+                     (json.dumps({"type": "text",
+                                   "text": "Never deploy on Fridays."}),))
+        conn.commit()
+        conn.close()
+        rc, out, err = self.run_cli(db, "--session", "ses_a")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("format: opencode", out)
 
     def test_multiple_paths_human_output(self):
         rc, out, _ = self.run_cli(self.clean, self.lossy)
