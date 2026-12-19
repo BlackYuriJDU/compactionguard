@@ -163,7 +163,7 @@ loop today.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 83 tests, stdlib only
+python3 -m unittest discover -s tests   # 87 tests, stdlib only
 python3 -m compactionguard.demo
 ```
 
