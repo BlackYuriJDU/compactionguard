@@ -118,3 +118,58 @@ class OpenCodeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreserveSessionTests(unittest.TestCase):
+    """preserve --session is rejected for non-OpenCode inputs (#33)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = os.path.join(self.tmp.name, "store.jsonl")
+
+    def run_cli(self, *argv):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+
+        from compactionguard.cli import main as cli_main
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = cli_main(["--store-path", self.store, "preserve", *argv])
+        return rc, out.getvalue(), err.getvalue()
+
+    def write(self, name, text):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def test_session_rejected_for_non_opencode_inputs(self):
+        jsonl = self.write("t.jsonl", json.dumps(
+            {"type": "user", "message": {
+                "role": "user", "content": "Never deploy on Fridays."}}) + "\n")
+        text = self.write("t.txt", "user: Never deploy on Fridays.\n")
+        for path in (jsonl, text):
+            with self.subTest(path=os.path.basename(path)):
+                rc, out, err = self.run_cli(path, "--session", "ses_abc")
+                self.assertEqual(rc, 1)
+                self.assertEqual(out, "")
+                self.assertIn("--session", err)
+                self.assertIn(path, err)
+                self.assertNotIn("Traceback", err)
+                self.assertFalse(os.path.exists(self.store))
+
+    def test_controls_unchanged(self):
+        # Without --session a JSONL transcript is preserved as before.
+        jsonl = self.write("t.jsonl", json.dumps(
+            {"type": "user", "message": {
+                "role": "user", "content": "Never deploy on Fridays."}}) + "\n")
+        rc, out, err = self.run_cli(jsonl)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Never deploy on Fridays", out)
+        # With --session an OpenCode .db still preserves that session.
+        db = os.path.join(self.tmp.name, "opencode.db")
+        make_v1(db)
+        rc, out, err = self.run_cli(db, "--session", "ses_a")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Never deploy on Fridays", out)

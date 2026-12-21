@@ -400,6 +400,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{c.kind}] {c.text}")
         return 0
     if args.command == "preserve":
+        # Same rule as `audit` (#25): --session only reaches the OpenCode
+        # parser, so on any other input it would be dropped silently and
+        # the constraints preserved from the wrong source.
+        if args.session is not None and not _is_opencode_db(args.transcript):
+            print(_session_rejection([args.transcript]), file=sys.stderr)
+            return 1
         try:
             transcript = load_transcript(args.transcript, session_id=args.session)
         except (OSError, ValueError) as e:

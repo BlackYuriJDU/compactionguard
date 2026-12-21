@@ -3,6 +3,16 @@
 All notable changes to compactionguard. Format follows Keep a Changelog;
 versioning is semver over the CLI surface and store format.
 
+## [Unreleased]
+
+### Fixed
+- `preserve --session <id>` now exits 1 with the same error as
+  `audit --session` (naming `--session`, nothing on stdout, store left
+  untouched) when the transcript is not an OpenCode `.db` store,
+  instead of silently ignoring the flag and preserving from the whole
+  transcript. `preserve` on an OpenCode `.db` with `--session`, and
+  `preserve` without `--session`, are unchanged. Closes #33.
+
 ## [0.16.5] - 2026-12-18
 
 ### Fixed

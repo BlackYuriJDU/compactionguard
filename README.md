@@ -86,7 +86,9 @@ is rejected (exit `1`, message on stderr, nothing on stdout) when any
 audit input is not an OpenCode `.db` — including a mixed batch of a
 `.db` plus other transcripts — instead of being silently ignored for
 the non-`.db` files. Run mixed archives in two invocations if you need
-both. Exit `1` if any path cannot be read — it is named on stderr and the rest
+both. `preserve --session <id>` follows the same rule: on a transcript
+that is not an OpenCode `.db` it exits `1` with the same message and
+writes nothing to the store. Exit `1` if any path cannot be read — it is named on stderr and the rest
 are still reported; an empty directory is an error, not a pass. Input
 error (`1`) dominates the retention gate (`2`). `--exclude <glob>`
 (repeatable) skips directory-discovered files matching the glob — old
